@@ -2,7 +2,7 @@
 
 本文件记录 PM-product-workflow 仓库状态；产品使用者从[产品工作流指南](../docs/product/README.md)开始，无需读取维护状态。使用者项目的模块状态仍使用[模块 CURRENT 模板](../templates/module/CURRENT.md)。
 
-最后更新：2026-11-15
+最后更新：2026-12-01
 
 ## 稳定基线与定位
 
@@ -11,6 +11,8 @@
 - 产品主线是围绕需求变化开发和迭代使用者的桌面 Web 原型，按业务路径验收并同步有来源的事实；事实模板、接续和按需交付提供支撑。
 
 ## 已交付能力与待验收
+
+- [原型迭代指南](../docs/product/PROTOTYPE_ITERATION.md)已覆盖从实际导航入口验证样式，以及单页修改和跨角色流程的选用条件。UI Skills 与 Profile 已补充标准列表、分页和操作区检查；[打包指南](../docs/product/PACKAGING.md)补充了依据两份候选的文件差异确定复验范围的方法。
 
 - 六个工作流 Skills：`pm-prototype-memory`、`gov-requirements-doc-writer`、`pm-prototype-handover`、`pm-prototype-packager`、`gov-ui-reviewer`、`gov-ui-refactor`。UI 入口共用现有 Profile；协作可选用 Tg Studio 执行角色与已有任务包。见 [ADR 0007](decisions/0007-ui-skills-and-lifecycle-feedback.md)。
 - 需求到代码落地的负责人实践已用于方法提炼：迭代指南补充开发对照、评审处置和交付版本反馈。这是负责人自用实践，不是独立非开发产品经理验收。
