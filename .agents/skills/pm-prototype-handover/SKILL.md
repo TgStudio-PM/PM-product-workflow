@@ -21,6 +21,8 @@ Treat a handover as a lead, not proof that the workspace is unchanged. First rea
 
 ## Handover block
 
+For a task waiting on a developer's fix, include the reported version or reproduction record, the developer's candidate, and the recipient's actual entry with its current verification status. Use the same role and steps for the comparison. If the candidate passes and the recipient still sees an older version, record the pending integration and the first check to repeat after it reaches that entry. Add these links to the existing handover only when needed.
+
 Use this compact structure and omit inapplicable detail. Use relative links to the user's project files.
 
 ```markdown
