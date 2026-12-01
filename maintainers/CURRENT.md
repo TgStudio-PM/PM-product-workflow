@@ -12,7 +12,7 @@
 
 ## 已交付能力与待验收
 
-- [原型迭代指南](../docs/product/PROTOTYPE_ITERATION.md)已覆盖从实际导航入口验证样式，以及单页修改和跨角色流程的选用条件。UI Skills 与 Profile 已补充标准列表、分页和操作区检查；[打包指南](../docs/product/PACKAGING.md)补充了依据两份候选的文件差异确定复验范围的方法。
+- [原型迭代指南](../docs/product/PROTOTYPE_ITERATION.md)已覆盖同名或多角色入口的复验、单页修改和流程图的适用条件，以及开发反馈的版本对照。UI Skills 与 Profile 覆盖标准列表、分页、操作区稳定性和实际交互检查。[打包指南](../docs/product/PACKAGING.md)补充了来源与成品核对，以及按候选差异确定复验范围。
 
 - 六个工作流 Skills：`pm-prototype-memory`、`gov-requirements-doc-writer`、`pm-prototype-handover`、`pm-prototype-packager`、`gov-ui-reviewer`、`gov-ui-refactor`。UI 入口共用现有 Profile；协作可选用 Tg Studio 执行角色与已有任务包。见 [ADR 0007](decisions/0007-ui-skills-and-lifecycle-feedback.md)。
 - 需求到代码落地的负责人实践已用于方法提炼：迭代指南补充开发对照、评审处置和交付版本反馈。这是负责人自用实践，不是独立非开发产品经理验收。
