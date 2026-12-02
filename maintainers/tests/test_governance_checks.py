@@ -145,6 +145,27 @@ class PublicContentTests(unittest.TestCase):
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_angle_brackets_preserve_spaces_in_link_destinations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "README.md"
+            source.write_text(
+                '[Review](<评审 意见.md> "Review")\n[Missing](<附录 清单.md>)\n',
+                encoding="utf-8",
+            )
+            (root / "评审 意见.md").write_text("# Review\n", encoding="utf-8")
+            self.assertEqual(check_file(source, root), [(2, "<附录 清单.md>")])
+
+    def test_empty_link_destinations_do_not_abort_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "README.md"
+            source.write_text(
+                "[Same]()\n[Same](<>)\n[Same]( )\n[Missing](missing.md)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(check_file(source, root), [(4, "missing.md")])
+
     def test_checks_links_in_tracked_and_untracked_unicode_paths(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

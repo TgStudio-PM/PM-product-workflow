@@ -31,7 +31,15 @@ def exists_case_sensitive(path: Path, root: Path) -> bool:
 
 
 def target_path(source: Path, raw: str, root: Path) -> Path | None:
-    target = raw.strip().strip("<>").split()[0]
+    destination = raw.strip()
+    if not destination:
+        return None
+    if destination.startswith("<"):
+        target, closing_bracket, _ = destination[1:].partition(">")
+        if not closing_bracket:
+            return None
+    else:
+        target = destination.split(maxsplit=1)[0]
     lowered = target.casefold()
     if not target or target.startswith("#") or lowered.startswith(EXTERNAL_PREFIXES):
         return None
