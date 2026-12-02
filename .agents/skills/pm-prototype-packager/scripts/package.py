@@ -290,12 +290,12 @@ def _resolve_reference(base_file: str, reference: str, files: dict[str, bytes]) 
     parts = urlsplit(ref)
     if parts.scheme or parts.netloc or ref.startswith("/") or ref.startswith("\\"):
         raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
-    decoded = unquote(parts.path)
+    decoded = unquote(parts.path).replace("\\", "/")
     if not decoded:
         return
     base = PurePosixPath(base_file).parent
     components = list(base.parts)
-    for part in decoded.replace("\\", "/").split("/"):
+    for part in decoded.split("/"):
         if part in ("", "."):
             continue
         if part == "..":
@@ -306,7 +306,11 @@ def _resolve_reference(base_file: str, reference: str, files: dict[str, bytes]) 
             components.append(part)
     target = PurePosixPath(*components).as_posix()
     if target not in files:
-        raise PackageError("ASSET-03 static preview has an unresolved local resource reference")
+        detail = f"referencing_file={json.dumps(base_file, ensure_ascii=True)}"
+        # Decoding may expose a rooted path or drive that was hidden from urlsplit.
+        if not decoded.startswith("/") and not re.search(r"(?:^|/)[A-Za-z][A-Za-z0-9+.-]*:", target):
+            detail += f", missing_target={json.dumps(target, ensure_ascii=True)}"
+        raise PackageError(f"ASSET-03 static preview has an unresolved local resource reference ({detail})")
 
 
 def _audit_static(files: dict[str, bytes], profile: dict) -> None:
