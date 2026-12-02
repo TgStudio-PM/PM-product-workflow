@@ -43,13 +43,11 @@ def target_path(source: Path, raw: str, root: Path) -> Path | None:
 
 def markdown_files(root: Path) -> list[Path]:
     result = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "*.md"],
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],
         check=True,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
     )
-    return [root / line for line in result.stdout.splitlines() if line]
+    return [root / item.decode("utf-8") for item in result.stdout.split(b"\0") if item]
 
 
 def check_file(path: Path, root: Path) -> list[tuple[int, str]]:

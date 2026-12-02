@@ -145,6 +145,31 @@ class PublicContentTests(unittest.TestCase):
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_checks_links_in_tracked_and_untracked_unicode_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            git(root, "config", "core.quotePath", "true")
+            (root / "README.md").write_text("# Project\n", encoding="utf-8")
+            tracked = root / "评审意见.md"
+            untracked = root / "交接说明.md"
+            for source in (tracked, untracked):
+                source.write_text("[Home](README.md)\n", encoding="utf-8")
+            git(root, "add", "--", tracked.name)
+
+            with patch.object(sys, "argv", ["check_markdown_links.py", str(root)]):
+                with redirect_stdout(StringIO()):
+                    self.assertEqual(markdown_links_main(), 0)
+
+                for source in (tracked, untracked):
+                    source.write_text("[Missing](missing.md)\n", encoding="utf-8")
+                with redirect_stderr(StringIO()) as stderr:
+                    self.assertEqual(markdown_links_main(), 1)
+                self.assertCountEqual(
+                    stderr.getvalue().splitlines(),
+                    [f"[MISSING_LINK] {source.name}:1 -> missing.md" for source in (tracked, untracked)],
+                )
+
     def test_valid_relative_link(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
