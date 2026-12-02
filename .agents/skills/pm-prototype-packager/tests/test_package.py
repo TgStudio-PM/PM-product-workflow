@@ -470,10 +470,33 @@ class PackageTests(unittest.TestCase):
             package.verify(self.output)
 
     def test_rejects_missing_static_asset(self) -> None:
-        self.write("index.html", '<script src="missing.js"></script>')
-        self.profile("static-preview", ["index.html"], ["index.html"], "index.html", pages=["index.html"])
-        with self.assertRaisesRegex(package.PackageError, "ASSET-03"):
+        page = "pages/index.html"
+        image = "assets/card icon.svg"
+        self.write(page, '<img src="../assets/card%20icon.svg?sample=ignored#icon">')
+        self.profile("static-preview", [page], [page], page, pages=[page])
+        with self.assertRaises(package.PackageError) as caught:
             package.build(self.source, self.profile_path, self.output)
+        self.assertEqual(
+            str(caught.exception),
+            'ASSET-03 static preview has an unresolved local resource reference '
+            '(referencing_file="pages/index.html", missing_target="assets/card icon.svg")',
+        )
+        self.assertFalse(self.output.exists())
+
+        self.write(image, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", [page, image], [page], page, pages=[page])
+        self.build_and_verify()
+
+    def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
+        for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
+            with self.subTest(reference=reference):
+                with self.assertRaises(package.PackageError) as caught:
+                    package._resolve_reference("pages/index.html", reference, {})
+                self.assertEqual(
+                    str(caught.exception),
+                    'ASSET-03 static preview has an unresolved local resource reference '
+                    '(referencing_file="pages/index.html")',
+                )
 
     def test_rejects_missing_object_data_and_video_poster(self) -> None:
         cases = [
@@ -903,7 +926,9 @@ class PackageTests(unittest.TestCase):
                 archive.writestr(name, data)
             archive.writestr("manifest.json", manifest_bytes)
             archive.writestr("SHA256SUMS", sums)
-        with self.assertRaisesRegex(package.PackageError, "ASSET-03"):
+        with self.assertRaisesRegex(
+            package.PackageError, 'ASSET-03.*referencing_file="index.html", missing_target="missing.js"'
+        ):
             package.verify(forged)
 
     def test_verify_rejects_manifest_entry_missing_from_generic_package(self) -> None:
