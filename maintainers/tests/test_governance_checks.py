@@ -145,6 +145,33 @@ class PublicContentTests(unittest.TestCase):
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_ignores_link_examples_in_inline_code_but_checks_adjacent_links(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "README.md"
+            source.write_text(
+                "Use `[Example](example.md)` and [Broken](missing.md).\n"
+                "Use ```[Nested `example`](nested.md)``` and [`API`](api.md).\n"
+                "An unmatched `` marker before [Broken](other.md).\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(check_file(source, root), [(1, "missing.md"), (2, "api.md"), (3, "other.md")])
+
+    def test_only_closes_fences_with_matching_marker_length_and_no_trailing_text(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "README.md"
+            source.write_text(
+                "````markdown\n"
+                "~~~\n[Example](different-marker.md)\n"
+                "```\n[Example](shorter-marker.md)\n"
+                "```` sample\n[Example](trailing-text.md)\n"
+                "`````\n[Broken](missing.md)\n"
+                "~~~markdown\n[Example](tilde-example.md)\n~~~~\n[Broken](other.md)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(check_file(source, root), [(9, "missing.md"), (13, "other.md")])
+
     def test_angle_brackets_preserve_spaces_in_link_destinations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
