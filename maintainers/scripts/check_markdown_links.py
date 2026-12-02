@@ -12,6 +12,8 @@ from urllib.parse import unquote
 
 
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+FENCE_MARKER = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+INLINE_CODE = re.compile(r"(?<![\\`])(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)")
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 
 
@@ -60,18 +62,28 @@ def markdown_files(root: Path) -> list[Path]:
 
 def check_file(path: Path, root: Path) -> list[tuple[int, str]]:
     missing: list[tuple[int, str]] = []
-    fenced = False
+    fence: str | None = None
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        stripped = line.lstrip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            fenced = not fenced
+        marker = FENCE_MARKER.match(line)
+        if marker:
+            ticks, trailing = marker.groups()
+            if fence is not None:
+                if ticks.startswith(fence) and not trailing.strip():
+                    fence = None
+                continue
+            if ticks.startswith("~") or "`" not in trailing:
+                fence = ticks
+                continue
+        if fence is not None:
             continue
-        if fenced:
-            continue
-        for match in LINK.finditer(line):
-            candidate = target_path(path, match.group(1), root)
+        # Keep offsets so link targets and diagnostics can use the original text.
+        prose = INLINE_CODE.sub(lambda match: " " * len(match.group()), line)
+        for match in LINK.finditer(prose):
+            start, end = match.span(1)
+            target = line[start:end]
+            candidate = target_path(path, target, root)
             if candidate is not None and not exists_case_sensitive(candidate, root):
-                missing.append((number, match.group(1)))
+                missing.append((number, target))
     return missing
 
 
