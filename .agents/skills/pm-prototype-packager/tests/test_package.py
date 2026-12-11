@@ -247,7 +247,8 @@ class PackageTests(unittest.TestCase):
         relative = "notes/迭代 草稿.md"
         self.write(relative, "Review note")
         self.profile("backend-requirements", ["contract.md", "notes"], ["contract.md"], "contract.md")
-        unreadable = self.source / relative
+        source_root = self.source.resolve()
+        unreadable = source_root / relative
         output = self.root / "delivery" / "bundle.zip"
         read_bytes = Path.read_bytes
         for exception in (PermissionError, OSError):
@@ -255,8 +256,9 @@ class PackageTests(unittest.TestCase):
                 reads: list[Path] = []
 
                 def fail_selected_file(path: Path) -> bytes:
-                    reads.append(path)
-                    if path == unreadable:
+                    actual_file = path.resolve()
+                    reads.append(actual_file)
+                    if actual_file == unreadable:
                         raise exception(f"internal-only-error-detail: {unreadable}")
                     return read_bytes(path)
 
@@ -273,9 +275,10 @@ class PackageTests(unittest.TestCase):
                 self.assertIn(f"archive_name={json.dumps(relative, ensure_ascii=True)}", diagnostic)
                 self.assertIn(f"error_type={exception.__name__}", diagnostic)
                 self.assertNotIn(str(self.root), diagnostic)
+                self.assertNotIn(str(self.root.resolve()), diagnostic)
                 self.assertNotIn("internal-only-error-detail", diagnostic)
                 self.assertNotIn("Traceback", diagnostic)
-                self.assertEqual(reads, [self.source / "contract.md", unreadable])
+                self.assertEqual(reads, [source_root / "contract.md", unreadable])
                 self.assertFalse(output.parent.exists())
 
     def test_cli_reports_multiple_missing_required_paths_and_does_not_create_zip(self) -> None:
@@ -759,10 +762,11 @@ class PackageTests(unittest.TestCase):
             "contract.md",
         )
         original_read_bytes = Path.read_bytes
-        read_paths: list[str] = []
+        source_root = self.source.resolve()
+        read_paths: list[Path] = []
 
         def counted_read_bytes(path: Path) -> bytes:
-            read_paths.append(str(path))
+            read_paths.append(path.resolve())
             return original_read_bytes(path)
 
         with patch.object(Path, "read_bytes", new=counted_read_bytes):
@@ -774,7 +778,7 @@ class PackageTests(unittest.TestCase):
         )
         self.assertNotIn(str(self.source), str(caught.exception))
         self.assertNotIn("fictional child payload", str(caught.exception))
-        self.assertEqual(read_paths.count(str(self.source / "slot/child.txt")), 1)
+        self.assertEqual(read_paths.count(source_root / "slot/child.txt"), 1)
         self.assertFalse(os.path.lexists(self.output))
 
         self.write("README.md", "fictional reserved metadata")
@@ -789,7 +793,7 @@ class PackageTests(unittest.TestCase):
         )
         self.assertNotIn(str(self.source), str(caught.exception))
         self.assertNotIn("fictional reserved metadata", str(caught.exception))
-        self.assertNotIn(str(self.source / "README.md"), read_paths)
+        self.assertNotIn(source_root / "README.md", read_paths)
         self.assertFalse(os.path.lexists(self.output))
 
     def test_verify_rejects_signed_file_parent_conflicts_in_any_order(self) -> None:
@@ -1034,10 +1038,11 @@ class PackageTests(unittest.TestCase):
         self.write("contract.md", "Tg Studio packaging input")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
         output = self.root / "new-output" / "bundle.zip"
+        output_directory = output.parent.resolve()
         mkdir = Path.mkdir
 
         def deny_output_directory(path: Path, *args: object, **kwargs: object) -> None:
-            if path == output.parent:
+            if path.resolve() == output_directory:
                 raise PermissionError("controlled output directory denial")
             mkdir(path, *args, **kwargs)
 
