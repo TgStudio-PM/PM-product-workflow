@@ -21,6 +21,7 @@
 
 ```bash
 python -m unittest discover -s maintainers/tests -v
+python -m unittest discover -s .agents/skills/pm-prototype-packager/tests -v
 python maintainers/scripts/check_public_content.py --root .
 python maintainers/scripts/check_markdown_links.py .
 git diff --check
