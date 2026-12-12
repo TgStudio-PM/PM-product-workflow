@@ -29,3 +29,29 @@ test('已确认规则按目标版本计数，提供版本列却缺值时提示',
     assert.equal(inspect('v2', s).evidenced, 1);
   assert.equal(inspect('', '已确认').evidenced, 0);
 });
+test('评审导出的空规则保留原文行和执行结论，等待补充需求说明', () => {
+  const { requirementsCSV } = require('../../spec-review/review.js');
+  const rule = '| 编号 | 规则 | 状态 |\n| --- | --- | --- |\n| R1 | %s | 已确认 |';
+  for (const [description, expected] of [['', 0], ['允许保存草稿', 1]]) {
+    const bundle = {
+      schema: 1,
+      beforeLabel: '初审',
+      afterLabel: '复审',
+      before: '# 校样规则',
+      after: rule.replace('%s', description),
+      decisions: [],
+    };
+    const r = audit({
+      requirements: requirementsCSV(bundle, 'v2').text,
+      cases,
+      runs: runs + '\nC1,v1,failed,上轮记录',
+    }, 'v2', 'v1');
+    assert.equal(r.covered, expected);
+    assert.equal(r.evidenced, expected);
+    assert.equal(r.trace[0].state, '通过');
+    assert.equal(r.trace[0].sourceLine, '3');
+    assert.equal(r.issues.some((i) => i.rule === '说明缺失' && i.line === 2), !expected);
+    assert.equal(r.comparison.entries[0].observation,
+      expected ? '本版复验通过' : '本版通过依据待核对');
+  }
+});

@@ -144,6 +144,7 @@
     const byReq = group(tables.cases, 'requirement_id');
     const confirmed = new Set(['confirmed', '已确认', 'confirmed（已确认）', 'confirmed(已确认)']);
     const usableBaseline = (row) =>
+      Boolean(row.title) &&
       (row.version === undefined || row.version === version) &&
       (!row.source_status || confirmed.has(row.source_status.toLowerCase()));
     let covered = 0,
@@ -179,7 +180,7 @@
           row.requirement_id,
           '来源状态为「' + row.source_status + '」，请负责人确认本轮验收范围。'
         );
-      if (req.get(row.requirement_id)?.length !== 1) continue;
+      if (req.get(row.requirement_id)?.length !== 1 || !row.title) continue;
       const linked = (byReq.get(row.requirement_id) || []).filter(
         (c) => cases.get(c.case_id)?.length === 1 && c.scenario
       );
