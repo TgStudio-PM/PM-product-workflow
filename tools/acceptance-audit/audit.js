@@ -301,9 +301,9 @@
       if (r?.source_line) item.sourceLine = r.source_line;
       if (item.runLines.length === 1) {
         const run = runs.get(item.caseId)[0];
+        if (run.result === 'passed') item.tableEvidenced = evidencedLines.has(run.line);
         if (/^report\.json · T\d+-C\d+(?: · |$)/.test(run.evidence)) {
           item.rawResult = run.result;
-          item.tableEvidenced = evidencedLines.has(run.line);
         }
         if (run.run_id) item.runId = run.run_id;
         if (run.case_revision) item.caseRevision = run.case_revision;

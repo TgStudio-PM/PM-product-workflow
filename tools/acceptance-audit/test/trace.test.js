@@ -22,6 +22,7 @@ test('中文表头逐条追溯通过依据，旧版证据独立', () => {
     runLines: [2],
     evidence: '见复验记录',
     otherVersions: ['v1'],
+    tableEvidenced: true,
   });
   assert.equal(r.trace[1].state, '缺验收用例');
   assert.match(markdown(r), /见复验记录/);
