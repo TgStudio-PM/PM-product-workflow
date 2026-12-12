@@ -545,6 +545,28 @@ class PackageTests(unittest.TestCase):
         self.profile("static-preview", [page, image], [page], page, pages=[page])
         self.build_and_verify()
 
+    def test_static_css_comments_do_not_hide_or_create_runtime_references(self) -> None:
+        self.write("index.html", """
+<link rel="stylesheet" href="theme.css">
+<style>/* background: url(old-inline.svg) */</style>
+<h1 style="/* background: url(old-attribute.svg) */ color: navy">Preview</h1>
+""")
+        self.write("theme.css", """
+/* @import "retired.css"; background: url(retired.svg) */
+h1 { --marker: "/* literal */"; background-image: url(marker.svg); }
+""")
+        self.write("marker.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "theme.css", "marker.svg"], ["index.html"],
+            "index.html", pages=["index.html"],
+        )
+        self.build_and_verify()
+        self.write("theme.css", 'h1 { --marker: "/*"; background-image: url(missing.svg); }')
+        candidate = self.root / "rejected.zip"
+        with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing.svg"'):
+            package.build(self.source, self.profile_path, candidate)
+        self.assertFalse(candidate.exists())
+
     def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
         for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
             with self.subTest(reference=reference):
