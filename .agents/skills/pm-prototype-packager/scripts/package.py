@@ -284,6 +284,8 @@ class _ReferenceParser(html.parser.HTMLParser):
             if script_type == "module":
                 self.has_module_script = True
         href = values.get("href")
+        if "href" not in values and tag_name in {"image", "use", "feimage"}:
+            href = values.get("xlink:href")
         rel = (values.get("rel") or "").casefold().split()
         preload_as = (values.get("as") or "").casefold()
         active_link = tag_name == "link" and (
