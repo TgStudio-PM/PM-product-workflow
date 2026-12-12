@@ -105,8 +105,22 @@ test('旧证据包、其他形式依据和未附截图的记录保留不同核�
   g.record.evidence = 'report.json · T1-C1';
   g.report.trace[0].evidence = g.record.evidence;
   assert.match((await verify(g.report, g.read)).trace[0].attachment.detail, /未附截图/);
+  g.record.evidence += ' · 目标版本核对';
+  g.report.trace[0].evidence = g.record.evidence;
+  assert.equal((await verify(g.report, g.read)).attachments.matched, 1);
   await assert.rejects(
     verify(g.report, async () => new Uint8Array()),
     /目录根部/
   );
+});
+
+test('执行依据中的最终截图必须与报告画面字段一致', async () => {
+  const f = fixture();
+  f.record.screenshot = null;
+  f.files.delete(f.shot);
+  const result = await verify(f.report, f.read);
+  assert.equal(result.evidenced, 0);
+  assert.equal(result.attachments.failed, 1);
+  assert.equal(result.trace[0].state, '通过');
+  assert.match(result.trace[0].attachment.detail, /最终画面与报告的画面字段不一致/);
 });

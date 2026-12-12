@@ -29,6 +29,9 @@
       r.evidence !== row.evidence
     )
       return fail('执行表与报告的版本、用例、需求、路径版本、结论或依据不一致');
+    const linkedScreenshot = row.evidence.slice(ref[0].length);
+    if (linkedScreenshot.startsWith('screenshots/') && linkedScreenshot !== r.screenshot)
+      return fail('执行依据的最终画面与报告的画面字段不一致');
     if (!Array.isArray(r.steps)) return fail('报告缺少步骤列表');
     const shots = new Set();
     if (r.screenshot) {
