@@ -72,8 +72,12 @@ def _format_path_list(paths: list[str], label: str) -> str:
 
 def _load_profile(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise PackageError(
+            f"PROFILE-03 unable to read profile (JSONDecodeError; line={exc.lineno}; column={exc.colno})"
+        ) from None
+    except (OSError, UnicodeError) as exc:
         raise PackageError(f"PROFILE-03 unable to read profile ({type(exc).__name__})") from None
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
         raise PackageError("PROFILE-04 unsupported or invalid schema_version")
