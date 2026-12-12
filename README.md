@@ -25,6 +25,8 @@
 
 | 本轮需要 | 按需使用 |
 | --- | --- |
+| 访谈后整理判断，回到原文核对支持与反例 | [需求调研笔记 · 独立仓库](https://github.com/TgStudio-PM/pm-research-notebook) |
+| 修复交回后，从原入口在两个版本执行同一路径并留存截图 | [原型路径复验 · 独立仓库](https://github.com/TgStudio-PM/pm-journey-check) |
 | 对照两版需求条款，记录影响与处置 | [需求条款变更评审](tools/spec-review/README.md) |
 | 按交付版本检查需求、用例和执行证据 | [验收数据诊断](tools/acceptance-audit/README.md) |
 | 评审现有界面，或落实明确的界面调整 | `gov-ui-reviewer` / `gov-ui-refactor` |
