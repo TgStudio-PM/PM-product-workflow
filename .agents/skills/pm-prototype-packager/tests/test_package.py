@@ -621,6 +621,24 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                     package.build(self.source, self.profile_path, rejected)
                 self.assertFalse(rejected.exists())
 
+    def test_inline_svg_resource_links_support_the_legacy_xlink_attribute(self) -> None:
+        self.write("index.html", """
+<svg width="40" height="40">
+  <image xlink:href="marker.svg" width="40" height="40"></image>
+  <image href="marker.svg" xlink:href="unused.svg"></image>
+  <use xlink:href="#local"></use>
+  <filter id="local"><feImage xlink:href="marker.svg"></feImage></filter>
+</svg>
+""")
+        self.write("marker.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", ["index.html", "marker.svg"], ["index.html"], "index.html")
+        self.build_and_verify()
+        for tag in ("image", "use", "feImage"):
+            with self.subTest(tag=tag):
+                self.write("index.html", f'<svg><{tag} xlink:href="missing.svg"></{tag}></svg>')
+                with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing.svg"'):
+                    package.build(self.source, self.profile_path, self.root / "rejected.zip")
+
     def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
         for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
             with self.subTest(reference=reference):
