@@ -1345,6 +1345,24 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.assertEqual(package.main(["--verify", str(published)]), 0)
         self.assertFalse((published.parent / "next.zip").exists())
 
+    def test_cli_accepts_utf8_bom_and_locates_malformed_profile(self) -> None:
+        self.write("contract.md", "handoff")
+        self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
+        profile = self.profile_path.read_text(encoding="utf-8")
+        self.profile_path.write_text(profile, encoding="utf-8-sig")
+        args = ["--source", str(self.source), "--profile", str(self.profile_path)]
+        self.assertEqual(package.main(args), 0)
+        self.assertEqual(package.main(["--verify", str(self.root / "deliveries" / "fixture.zip")]), 0)
+
+        self.profile_path.write_text('{\n  "schema_version": 1\n  "kind": "backend-requirements"\n}', encoding="utf-8")
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            self.assertEqual(package.main(args + ["--output", str(self.output)]), 2)
+        self.assertIn("PROFILE-03 unable to read profile (JSONDecodeError; line=3; column=3)", stderr.getvalue())
+        self.assertNotIn(str(self.root), stderr.getvalue())
+        self.assertNotIn("backend-requirements", stderr.getvalue())
+        self.assertFalse(self.output.exists())
+
     def test_profile_output_is_used_when_cli_override_is_omitted(self) -> None:
         self.write("contract.md", "fictional")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
