@@ -537,8 +537,9 @@
     }
     return out.join('\n');
   }
-  function requirementsCSV(bundle) {
+  function requirementsCSV(bundle, deliveryVersion = '') {
     validate(bundle);
+    const version = deliveryVersion.trim() || bundle.afterLabel;
     const sections = parse(bundle.after).filter((s) => s.key.startsWith('id:'));
     if (!sections.length)
       throw Error('本版没有带稳定编号的条款。请使用 [编号] 标题，或含「编号、规则」的规则表。');
@@ -553,7 +554,7 @@
         s.key.slice(3),
         s.ruleTitle ?? s.title,
         s.start,
-        bundle.afterLabel,
+        version,
         s.ruleStatus || '',
       ]),
     ];

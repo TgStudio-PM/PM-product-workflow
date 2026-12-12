@@ -16,6 +16,7 @@ const help = `需求条款变更评审 · 命令行
 --replace               允许替换输出文件
 --before-label 名称     覆盖基线名称
 --after-label 名称      覆盖本版名称
+--delivery-version 版本  只设置 CSV 的交付版本，供验收诊断匹配
 --before-path 相对路径   git 模式下使用改名前的基线路径
 --checks 清单.json      导入页面导出的既有决定核对清单
 --rules 规则.json       导入影响关键词规则数组
@@ -23,7 +24,7 @@ const help = `需求条款变更评审 · 命令行
 git 模式只读取已有本地对象，不切换分支。两版均应包含指定文档。`;
 function options(argv, command) {
   const result = { format: 'md', replace: false };
-  const allowed = new Set(['format', 'out']);
+  const allowed = new Set(['format', 'out', 'delivery-version']);
   if (command !== 'report')
     for (const name of ['before-label', 'after-label', 'rules', 'checks']) allowed.add(name);
   if (command === 'git') allowed.add('before-path');
@@ -42,6 +43,9 @@ function options(argv, command) {
   }
   if (!['md', 'bundle', 'csv'].includes(result.format))
     throw Error('输出格式须为 md、bundle 或 csv');
+  if (result['delivery-version'] !== undefined &&
+      (result.format !== 'csv' || !result['delivery-version'].trim()))
+    throw Error('--delivery-version 需要非空交付版本与 --format csv');
   if (result.replace && !result.out) throw Error('--replace 需要指定 --out');
   return result;
 }
@@ -183,7 +187,7 @@ async function main(argv) {
     opts.format === 'bundle'
       ? JSON.stringify(bundle, null, 2) + '\n'
       : opts.format === 'csv'
-        ? Review.requirementsCSV(bundle).text
+        ? Review.requirementsCSV(bundle, opts['delivery-version']).text
         : Review.markdown(bundle);
   await output(opts.out, result, opts.replace, inputs);
 }

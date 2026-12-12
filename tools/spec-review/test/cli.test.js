@@ -59,4 +59,19 @@ test('从改名前后两个提交读文档，与脏工作树隔离，评审结�
   assert.equal(call('git', repo, a, b, 'current.md').status, 2);
   assert.equal(call('report', 'review.json', '--out', 'review.json', '--replace').status, 2);
   assert.equal(call('report', 'review.json', '--format', 'csv').status, 0);
+  const delivery = call(
+    'report', 'review.json', '--format', 'csv', '--delivery-version', 'release-2'
+  );
+  assert.equal(delivery.status, 0, delivery.stderr);
+  const { audit } = require('../../acceptance-audit/audit.js');
+  const acceptance = audit({
+    requirements: delivery.stdout,
+    cases: 'case_id,requirement_id,scenario\nC1,R1,打开草稿',
+    runs: 'case_id,version,result,evidence\nC1,release-2,passed,复验记录',
+  }, 'release-2');
+  assert.equal(acceptance.evidenced, 1);
+  assert.deepEqual(acceptance.issues, []);
+  assert.equal(call('report', 'review.json', '--delivery-version', 'release-2').status, 2);
+  const afterExport = JSON.parse(await fs.readFile(path.join(dir, 'review.json'), 'utf8'));
+  assert.equal(afterExport.afterLabel, saved.afterLabel);
 });
