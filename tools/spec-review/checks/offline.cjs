@@ -51,6 +51,42 @@ async function run(engine) {
     await page.waitForFunction(() => document.querySelectorAll('#guardRows article').length === 2);
     assert.match(await page.locator('#count').innerText(), /已填写处置 1/);
     assert.equal(await page.locator('#deliveryVersion').inputValue(), '');
+    await page.evaluate(() => {
+      const original = File.prototype.text;
+      window.pendingImports = new Map();
+      window.finishedImports = [];
+      File.prototype.text = async function () {
+        if (!this.name.startsWith('delayed-')) return original.call(this);
+        await new Promise((resolve) => window.pendingImports.set(this.name, resolve));
+        const text = await original.call(this);
+        window.finishedImports.push(this.name);
+        return text;
+      };
+    });
+    async function upload(selector, name, data) {
+      await page.locator(selector).setInputFiles({
+        name,
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+    }
+    await upload('#guardFile', 'delayed-checks.json', { schema: 1, checks: saved.checks });
+    await upload('#bundleFile', 'delayed-review.json', saved);
+    await page.waitForFunction(() => window.pendingImports.size === 2);
+    await upload('#bundleFile', 'next-review.json', {
+      ...saved,
+      afterLabel: '下一轮候选',
+      decisions: [],
+      checks: [],
+    });
+    await page.locator('#status').filter({ hasText: '下一轮候选' }).waitFor();
+    await page.evaluate(() => {
+      for (const release of window.pendingImports.values()) release();
+    });
+    await page.waitForFunction(() => window.finishedImports.length === 2);
+    assert.match(await page.locator('#status').innerText(), /下一轮候选/);
+    assert.equal(await page.locator('#guardRows article').count(), 0);
+    assert.equal(JSON.parse(await download(page, '#backup')).afterLabel, '下一轮候选');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
