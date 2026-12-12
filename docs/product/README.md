@@ -23,6 +23,7 @@
 ## 工作流资源
 
 - 调研阶段可用[需求调研笔记](https://github.com/TgStudio-PM/pm-research-notebook)将访谈原文和反例交给评审人。开发交回后，可用[原型路径复验](https://github.com/TgStudio-PM/pm-journey-check)在候选版复跑同一业务路径，留存截图和执行记录。两项工具独立维护。
+- 验收页面登记与导出表是否一致时，可以用独立项目 [Lotshift 产线质检交班台](https://github.com/TgStudio-PM/lotshift-quality)演练。虚构批次首次复检抽查 10 件，发现 1 件不良；再次复检抽查 8 件，全部合格。解压[交班复验示例](https://github.com/TgStudio-PM/lotshift-quality/releases/download/v0.4.0/Lotshift-Handoff-Example.zip)，打开 `report.html` 可逐次核对交班表里的件数。
 - 需求复审时，用[条款变更评审](../../tools/spec-review/README.md)对照两版规则。交付时，用[验收数据诊断](../../tools/acceptance-audit/README.md)读取本轮 Excel 或 CSV 并定位缺项。两个工具均可单独打开。
 
 - 根据本轮是否需要事实同步、界面评审/调整、会话接续、开发文档或交付，按 [Skills 使用说明](USING_SKILLS.md)选用对应工具；不要求逐一调用。
