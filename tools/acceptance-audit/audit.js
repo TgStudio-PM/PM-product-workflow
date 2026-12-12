@@ -310,7 +310,7 @@
       }
     }
     const comparison = baseline
-      ? compareRuns(tables.cases, tables.runs, cases, runs, baseline)
+      ? compareRuns(tables.cases, tables.runs, cases, runs, baseline, evidencedLines)
       : null;
     return {
       version,
@@ -326,7 +326,7 @@
     };
   }
 
-  function compareRuns(caseRows, allRuns, cases, current, baseline) {
+  function compareRuns(caseRows, allRuns, cases, current, baseline, evidencedLines) {
     const old = group(
       allRuns.filter((r) => r.version === baseline),
       'case_id'
@@ -351,6 +351,8 @@
       else if (!resultLabels.has(b.result) || (a && !resultLabels.has(a.result)))
         observation = '结果值待核对';
       else if (b.result === 'passed' && !b.evidence) observation = '本版通过待补证';
+      else if (b.result === 'passed' && !evidencedLines.has(b.line))
+        observation = '本版通过依据待核对';
       else if (!a) observation = '仅本版有记录';
       else if (b.result === 'blocked' || b.result === 'pending') observation = '本版待继续执行';
       else if (b.result === 'failed')

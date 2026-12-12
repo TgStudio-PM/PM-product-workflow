@@ -48,3 +48,14 @@ test('普通人工表按编号展示，重复结论明确待核对', () => {
 test('同版比较被拒绝', () => {
   assert.throws(() => audit({}, 'v1', 'v1'), /版本相同/);
 });
+test('两版执行对照保留原结论，需求版本不适用时提示核对本版依据', () => {
+  const r = audit({
+    requirements: 'requirement_id,title,version\nR,保存,v1',
+    cases: 'case_id,requirement_id,scenario,case_revision\nC,R,刷新,hash',
+    runs: 'case_id,version,result,evidence,case_revision\nC,v1,failed,旧证据,hash\nC,v2,passed,新证据,hash',
+  }, 'v2', 'v1');
+  assert.equal(r.evidenced, 0);
+  assert.equal(r.comparison.entries[0].after.result, 'passed');
+  assert.equal(r.comparison.entries[0].observation, '本版通过依据待核对');
+  assert.match(markdown(r), /本版通过依据待核对/);
+});

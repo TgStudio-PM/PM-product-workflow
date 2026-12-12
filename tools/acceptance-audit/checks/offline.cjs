@@ -55,7 +55,7 @@ async function run(engine) {
     const csv = {
       requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
       cases: await fs.readFile(path.join(root, 'examples', 'cases.csv'), 'utf8'),
-      runs: 'case_id,version,result,evidence\nC-03,v1.2,passed,上轮导出记录',
+      runs: 'case_id,version,result,evidence\nC-03,v1.1,passed,上轮导出记录\nC-03,v1.2,passed,上轮导出记录',
     };
     for (const [key, value] of Object.entries(csv)) {
       await page.locator('#' + key).setInputFiles({
@@ -70,12 +70,18 @@ async function run(engine) {
       buffer: Buffer.from(JSON.stringify(second)),
     });
     await page.locator('#version').fill('v1.2');
+    await page.locator('#baseline').fill('v1.1');
     await page.getByRole('button', { name: '检查文件' }).click();
     const scope = page.locator('#scopePanel');
     await page.locator('#scopeNote').filter({ hasText: 'v1.1 → v1.2' }).waitFor({ state: 'attached' });
     if ((await scope.getAttribute('open')) === null) await scope.locator('summary').click();
     const changed = page.locator('#scopeRows tr').filter({ hasText: '用例 C-03' });
     assert.match(await changed.innerText(), /本轮通过依据待核对/);
+    const comparison = page.locator('#comparePanel');
+    if ((await comparison.getAttribute('open')) === null)
+      await comparison.locator('summary').click();
+    assert.match(await page.locator('#compareRows tr').filter({ hasText: 'C-03' }).innerText(),
+      /本版通过依据待核对/);
     assert.match(await download(page, '#save'), /C-03.*本轮通过依据待核对/);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
