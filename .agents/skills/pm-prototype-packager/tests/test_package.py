@@ -430,6 +430,24 @@ class PackageTests(unittest.TestCase):
         self.profile("frontend-source", ["docs"], ["docs/guide.md"], "docs/guide.md")
         self.build_and_verify()
 
+    def test_markdown_directory_links_follow_extractable_parent_paths(self) -> None:
+        self.write("docs/guide.md", "[folder](review%20notes/)\n\n[package root](../)\n")
+        self.write("docs/review notes/record.md", "review evidence")
+        (self.source / "docs" / "empty").mkdir()
+        self.profile("backend-requirements", ["docs"], ["docs/guide.md"], "docs/guide.md")
+        self.build_and_verify()
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertFalse(any(entry.is_dir() for entry in archive.infolist()))
+            extracted = self.root / "recipient"
+            archive.extractall(extracted)
+        self.assertTrue((extracted / "docs" / "review notes").is_dir())
+        for target in ("review%20notes/record.md/", "empty/"):
+            with self.subTest(target=target):
+                self.write("docs/guide.md", f"[folder]({target})\n")
+                with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:1"):
+                    package.build(self.source, self.profile_path, self.root / "rejected.zip")
+                self.assertFalse((self.root / "rejected.zip").exists())
+
     def test_rejects_missing_reference_markdown_target_during_build(self) -> None:
         self.write("docs/guide.md", "[setup][steps]\n\n[steps]: missing.md\n")
         self.profile("frontend-source", ["docs"], ["docs/guide.md"], "docs/guide.md")
