@@ -454,6 +454,9 @@ def _strip_markdown_code(text: str) -> str:
 def _audit_markdown(files: dict[str, bytes]) -> None:
     """Check common inline and used reference-style relative links in Markdown."""
     archive_paths = set(files)
+    archive_directories = {
+        parent.as_posix() for path in files for parent in PurePosixPath(path).parents
+    }
     for name, content in files.items():
         if PurePosixPath(name).suffix.casefold() != ".md":
             continue
@@ -484,10 +487,10 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
             # this package-relative audit.
             if parts.scheme or parts.netloc or target.startswith(("/", "\\")) or not parts.path:
                 return
-            decoded = unquote(parts.path)
+            decoded = unquote(parts.path).replace("\\", "/")
             components = list(PurePosixPath(name).parent.parts)
             escaped = False
-            for part in decoded.replace("\\", "/").split("/"):
+            for part in decoded.split("/"):
                 if part in ("", "."):
                     continue
                 if part == "..":
@@ -501,7 +504,8 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
             if escaped:
                 raise PackageError(f"MARKDOWN-02 relative link escapes bundle root: {name}:{line}")
             resolved = PurePosixPath(*components).as_posix()
-            if resolved not in archive_paths:
+            expects_directory = decoded.rsplit("/", 1)[-1] in ("", ".", "..")
+            if resolved not in archive_directories and (expects_directory or resolved not in archive_paths):
                 raise PackageError(f"MARKDOWN-01 unresolved relative link in package: {name}:{line}")
 
         for match in _MARKDOWN_INLINE_START.finditer(body):
