@@ -66,12 +66,13 @@
         if ((await digest(bytes)) !== sha) return fail('画面 SHA-256 与报告不同 ' + name);
       }
     }
-    const detail = shots.size
-      ? manifest.screenshotSha256 === undefined
-        ? '旧包内 ' + shots.size + ' 张画面存在，未提供摘要'
-        : shots.size + ' 张画面 SHA-256 与报告一致'
-      : '记录匹配，报告未附截图';
-    return { state: 'matched', detail, files: [...shots] };
+    if (!shots.size)
+      return { state: 'matched', screenshotCheck: 'record', detail: '记录匹配，报告未附截图', files: [] };
+    const hasHashes = manifest.screenshotSha256 !== undefined;
+    const detail = hasHashes
+      ? shots.size + ' 张画面 SHA-256 与报告一致'
+      : '旧包内 ' + shots.size + ' 张画面存在，未提供摘要';
+    return { state: 'matched', screenshotCheck: hasHashes ? 'sha256' : 'png', detail, files: [...shots] };
   }
   async function verify(report, read, source = 'runs.csv') {
     let manifest;

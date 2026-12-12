@@ -124,3 +124,19 @@ test('执行依据中的最终截图必须与报告画面字段一致', async ()
   assert.equal(result.trace[0].state, '通过');
   assert.match(result.trace[0].attachment.detail, /最终画面与报告的画面字段不一致/);
 });
+
+test('摘要与 PNG 标识的核验差异进入快照，旧快照保留未知', async () => {
+  const history = require('../scope-history');
+  const f = fixture();
+  const original = history.snapshot(f.sources, await verify(f.report, f.read));
+  delete f.manifest.screenshotSha256;
+  const legacyReport = history.snapshot(f.sources, await verify(f.report, f.read));
+  const comparison = history.compare(original, legacyReport);
+  const row = comparison.entries.find((e) => e.type === 'cases');
+  assert.deepEqual(row.changes, ['画面核验范围变化']);
+  assert.match(history.markdown(comparison), /已核对画面 SHA-256.*仅核对 PNG 文件标识/);
+  const legacySnapshot = structuredClone(original);
+  delete legacySnapshot.cases[0].screenshotCheck;
+  assert.equal(history.compare(legacySnapshot, legacyReport).changed, 0);
+  assert.match(history.side(legacySnapshot.cases, 'cases'), /快照未记录画面核验范围/);
+});
