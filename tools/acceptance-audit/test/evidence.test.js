@@ -49,6 +49,18 @@ test('逐条核对批次、版本、业务关联与画面摘要，保留原表',
   assert.equal(f.report.attachments, undefined);
   assert.match(markdown(result), /1 张画面 SHA-256 与报告一致/);
 });
+
+test('快照保留附件检查导致的通过依据变化', async () => {
+  const history = require('../scope-history');
+  const f = fixture();
+  const baseline = history.snapshot(f.sources, await verify(f.report, f.read));
+  f.files.delete(f.shot);
+  const current = history.snapshot(f.sources, await verify(f.report, f.read));
+  assert.equal(baseline.cases[0].evidenced, true);
+  assert.equal(current.cases[0].evidenced, false);
+  const row = history.compare(baseline, current).entries.find((e) => e.type === 'cases');
+  assert.ok(row.changes.includes('本轮通过依据待核对'));
+});
 test('删图、错批、错误结论、同号重复、替换截图和无效路径均在对应表行指出', async () => {
   const mutate = [
     (f) => f.files.clear(),

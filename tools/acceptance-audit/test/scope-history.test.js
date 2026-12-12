@@ -78,3 +78,21 @@ test('错误的文件类型、负行号及伪造结构拒绝，原始数据不�
   }
   assert.equal(JSON.stringify(a), orig);
 });
+
+test('执行结论仍通过但需求版本过期时，用例出现在两轮差异', () => {
+  const a = snap(tables(), 'A');
+  const data = tables('B');
+  data.requirements = tables().requirements;
+  const current = snap(data, 'B');
+  const legacy = structuredClone(a);
+  delete legacy.cases[0].evidenced;
+  for (const previous of [a, legacy]) {
+    const report = History.compare(previous, current);
+    const row = report.entries.find((entry) => entry.type === 'cases' && entry.id === 'C1');
+    assert.deepEqual(row.changes, ['本轮通过依据待核对']);
+    assert.equal(row.after[0].state, '通过');
+    assert.equal(row.after[0].evidenced, false);
+    assert.match(History.markdown(report), /C1.*本轮通过依据待核对/);
+  }
+  assert.match(History.side(legacy.cases.slice(0, 1), 'cases'), /快照未记录依据状态/);
+});

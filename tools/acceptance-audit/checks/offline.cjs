@@ -51,6 +51,32 @@ async function run(engine) {
     const second = JSON.parse(await download(page, '#saveSnapshot'));
     assert.equal(second.cases.find((c) => c.id === 'C-03').state, '通过');
     assert.equal(second.cases.find((c) => c.id === 'C-01').state, '未执行');
+    await page.locator('#inputMode').selectOption('csv');
+    const csv = {
+      requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
+      cases: await fs.readFile(path.join(root, 'examples', 'cases.csv'), 'utf8'),
+      runs: 'case_id,version,result,evidence\nC-03,v1.2,passed,上轮导出记录',
+    };
+    for (const [key, value] of Object.entries(csv)) {
+      await page.locator('#' + key).setInputFiles({
+        name: key + '.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(value),
+      });
+    }
+    await page.locator('#previousSnapshot').setInputFiles({
+      name: 'previous.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(second)),
+    });
+    await page.locator('#version').fill('v1.2');
+    await page.getByRole('button', { name: '检查文件' }).click();
+    const scope = page.locator('#scopePanel');
+    await page.locator('#scopeNote').filter({ hasText: 'v1.1 → v1.2' }).waitFor({ state: 'attached' });
+    if ((await scope.getAttribute('open')) === null) await scope.locator('summary').click();
+    const changed = page.locator('#scopeRows tr').filter({ hasText: '用例 C-03' });
+    assert.match(await changed.innerText(), /本轮通过依据待核对/);
+    assert.match(await download(page, '#save'), /C-03.*本轮通过依据待核对/);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

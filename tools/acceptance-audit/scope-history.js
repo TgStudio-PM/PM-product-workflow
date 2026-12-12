@@ -24,6 +24,9 @@
         revision: c.case_revision || '',
         line: c.line,
         state: t.state,
+        evidenced: t.tableEvidenced === undefined
+          ? undefined
+          : t.tableEvidenced && t.attachment?.state !== 'failed',
         runLines: t.runLines,
         evidence: t.evidence,
         batch: t.runId || '',
@@ -87,6 +90,8 @@
             row.runLines.some((n) => !Number.isSafeInteger(n) || n < 1))
         )
           throw Error('快照执行记录行号无效');
+        if (key === 'cases' && row.evidenced !== undefined && typeof row.evidenced !== 'boolean')
+          throw Error('快照用例的依据状态无效');
       }
     }
     return s;
@@ -137,6 +142,11 @@
             if (x.requirement !== y.requirement) changes.push('所属需求变化');
             if (x.revision !== y.revision) changes.push('路径版本变化');
             if (x.state !== y.state) changes.push('执行状态变化');
+            if (x.state === '通过' && y.state === '通过' && x.evidenced !== y.evidenced) {
+              if (y.evidenced === false) changes.push('本轮通过依据待核对');
+              else if (x.evidenced === false && y.evidenced === true)
+                changes.push('本轮通过依据符合诊断条件');
+            }
             if (
               x.resultRevision !== y.resultRevision ||
               x.evidence !== y.evidence ||
@@ -156,6 +166,12 @@
       entries,
     };
   }
+  const evidenceLabels = new Map([
+    [undefined, '快照未记录依据状态'],
+    [true, '已计入有依据的通过'],
+    [false, '通过依据待核对'],
+  ]);
+
   function side(rows, type) {
     return (
       rows
@@ -175,6 +191,7 @@
                 r.title,
                 '用例表行 ' + r.line,
                 r.state,
+                r.state === '通过' ? evidenceLabels.get(r.evidenced) : '',
                 r.runLines.length ? '执行表行 ' + r.runLines.join('、') : '',
                 r.batch ? '批次 ' + r.batch : '',
                 r.evidence,
