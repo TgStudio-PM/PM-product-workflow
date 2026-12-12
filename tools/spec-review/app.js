@@ -269,14 +269,18 @@ el('requirements').onclick = () => {
   }
 };
 el('bundleFile').onchange = async () => {
-  const file = el('bundleFile').files[0];
+  const input = el('bundleFile');
+  const file = input.files[0];
   if (!file) return;
+  const activeReview = bundle;
+  const isCurrent = () => bundle === activeReview && input.files[0] === file;
   try {
-    activate(JSON.parse(await file.text()));
+    const text = await file.text();
+    if (isCurrent()) activate(JSON.parse(text));
   } catch (e) {
-    status('导入失败，当前评审已保留。' + e.message);
+    if (isCurrent()) status('导入失败，当前评审已保留。' + e.message);
   } finally {
-    el('bundleFile').value = '';
+    if (input.files[0] === file) input.value = '';
   }
 };
 const guardReview = setupGuardReview({

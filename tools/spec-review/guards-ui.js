@@ -113,20 +113,25 @@ function setupGuardReview({ getBundle, replaceChecks, download, message }) {
     );
   node('loadGuards').onclick = () => node('guardFile').click();
   node('guardFile').onchange = async () => {
+    const input = node('guardFile');
+    const file = input.files[0];
+    if (!file) return;
+    const activeReview = getBundle();
+    const isCurrent = () => getBundle() === activeReview && input.files[0] === file;
     try {
-      const file = node('guardFile').files[0];
-      if (!file) return;
-      const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      const text = await file.text();
+      if (!isCurrent()) return;
+      const data = JSON.parse(text.replace(/^\uFEFF/, ''));
       if (data?.schema !== 1) throw Error('核对清单版本有误');
       const checked = SpecReview.validateChecks(data.checks);
-      if (getBundle().checks?.length && !confirm('用导入的清单替换当前核对项？')) return;
+      if (activeReview.checks?.length && !confirm('用导入的清单替换当前核对项？')) return;
       replaceChecks(checked);
       render();
       message('已导入 ' + checked.length + ' 条核对项。');
     } catch (error) {
-      message('导入失败，当前清单已保留。' + error.message);
+      if (isCurrent()) message('导入失败，当前清单已保留。' + error.message);
     } finally {
-      node('guardFile').value = '';
+      if (input.files[0] === file) input.value = '';
     }
   };
   return {
