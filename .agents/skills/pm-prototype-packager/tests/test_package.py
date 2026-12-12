@@ -848,18 +848,25 @@ class PackageTests(unittest.TestCase):
             package.build(self.source, self.profile_path, self.source / "bundle.zip")
 
     def test_verify_detects_tampered_payload(self) -> None:
-        self.write("contract.md", "first")
-        self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
+        changed_path = "docs/交付 说明.md"
+        self.write(changed_path, "first")
+        self.write("checks.md", "unrelated")
+        self.profile("backend-requirements", [changed_path, "checks.md"], [changed_path], changed_path)
         self.build_and_verify()
         tampered = self.root / "tampered.zip"
         with zipfile.ZipFile(self.output) as original, zipfile.ZipFile(tampered, "w") as changed:
             for name in original.namelist():
                 data = original.read(name)
-                if name == "contract.md":
+                if name == changed_path:
                     data = b"changed"
                 changed.writestr(name, data)
-        with self.assertRaisesRegex(package.PackageError, "VERIFY-07"):
-            package.verify(tampered)
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            self.assertEqual(package.main(["--verify", str(tampered)]), 2)
+        self.assertIn("VERIFY-07 file hash does not match manifest", stderr.getvalue())
+        self.assertIn(f"archive_name={json.dumps(changed_path)}", stderr.getvalue())
+        self.assertNotIn(str(self.root), stderr.getvalue())
+        self.assertNotIn("checks.md", stderr.getvalue())
 
     def test_verify_rejects_special_files_and_dos_directories(self) -> None:
         self.write("note.txt", "unchanged fictional payload")
