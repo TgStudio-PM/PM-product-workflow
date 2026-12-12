@@ -1,0 +1,80 @@
+'use strict';
+const test = require('node:test'),
+  assert = require('node:assert/strict');
+const Audit = require('../audit'),
+  History = require('../scope-history');
+function tables(version = 'A') {
+  return {
+    requirements:
+      'requirement_id,title,source_status,version\n01,归还,已确认,' +
+      version +
+      '\n02,续借,已确认,' +
+      version,
+    cases:
+      'case_id,requirement_id,scenario,case_revision\nC1,01,打开详情,step-1\nC2,02,保存草稿,step-2',
+    runs:
+      'case_id,version,result,evidence,case_revision,run_id\nC1,' +
+      version +
+      ',passed,演练记录,step-1,batch-1\nC2,' +
+      version +
+      ',failed,候选实测,step-2,batch-1',
+  };
+}
+function snap(data, version) {
+  return History.validate(History.snapshot(data, Audit.audit(data, version)));
+}
+test('两轮各用当时的清单；范围移除、用例改属、路径修订与未执行分别呈现', () => {
+  const a = snap(tables(), 'A'),
+    data = tables('B');
+  data.requirements =
+    'requirement_id,title,source_status,version\n02,续借,待确认,B\n03,跨馆,已确认,B';
+  data.cases =
+    'case_id,requirement_id,scenario,case_revision\nC2,03,保留旧号,step-3\nC3,02,签收,step-4';
+  data.runs =
+    'case_id,version,result,evidence,case_revision,run_id\nC3,B,passed,回执,step-4,batch-2';
+  const b = snap(data, 'B'),
+    result = History.compare(a, b);
+  const row = (kind, id) => result.entries.find((e) => e.type === kind && e.id === id);
+  assert.deepEqual(row('requirements', '01').changes, ['本轮不在清单']);
+  assert.deepEqual(row('cases', 'C1').changes, ['本轮不在清单']);
+  assert.ok(row('cases', 'C2').changes.includes('路径版本变化'));
+  assert.ok(row('cases', 'C2').changes.includes('所属需求变化'));
+  assert.equal(row('cases', 'C2').after[0].state, '未执行');
+  assert.deepEqual(row('requirements', '03').changes, ['本轮新增']);
+  assert.match(History.markdown(result), /本轮不在清单/);
+});
+test('重排表格不产生差异，重复编号不匹配，不使用行号替代身份', () => {
+  const data = tables(),
+    a = snap(data, 'A');
+  for (const k of Object.keys(data)) {
+    const [h, ...rows] = data[k].split('\n');
+    data[k] = [h, ...rows.reverse()].join('\n');
+  }
+  assert.equal(History.compare(a, snap(data, 'A')).changed, 0);
+  data.cases += '\nC1,02,重复,other';
+  const duplicate = History.compare(a, snap(data, 'A')).entries.find(
+    (e) => e.type === 'cases' && e.id === 'C1'
+  );
+  assert.deepEqual(duplicate.changes, ['编号待核对']);
+  assert.equal(duplicate.after.length, 2);
+});
+test('错误的文件类型、负行号及伪造结构拒绝，原始数据不变', () => {
+  const a = snap(tables(), 'A'),
+    orig = JSON.stringify(a);
+  for (const edit of [
+    (b) => {
+      b.kind = 'report';
+    },
+    (b) => {
+      b.cases[0].line = -1;
+    },
+    (b) => {
+      b.cases[0].runLines = ['x'];
+    },
+  ]) {
+    const b = structuredClone(a);
+    edit(b);
+    assert.throws(() => History.compare(a, b));
+  }
+  assert.equal(JSON.stringify(a), orig);
+});

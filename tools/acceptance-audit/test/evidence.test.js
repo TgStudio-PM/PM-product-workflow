@@ -1,0 +1,100 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const { audit, markdown } = require('../audit');
+const { verify } = require('../evidence');
+function fixture() {
+  const shot = 'screenshots/T1-C1.png';
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 20]);
+  const evidence = 'report.json · T1-C1 · ' + shot;
+  const sources = {
+    requirements: 'requirement_id,title\nR1,核对回执',
+    cases: 'case_id,requirement_id,scenario,case_revision\nC1,R1,打开台账,revision-a',
+    runs:
+      'case_id,version,result,evidence,case_revision,run_id\nC1,v2,passed,' +
+      evidence +
+      ',revision-a,演练批次',
+  };
+  const record = {
+    id: 'T1-C1',
+    case_id: 'C1',
+    requirement_id: 'R1',
+    version: 'v2',
+    result: 'passed',
+    evidence,
+    case_revision: 'revision-a',
+    screenshot: shot,
+    steps: [],
+  };
+  const manifest = {
+    schema: 1,
+    run_id: '演练批次',
+    results: [record],
+    screenshotSha256: { [shot]: createHash('sha256').update(bytes).digest('hex') },
+  };
+  const files = new Map([[shot, bytes]]);
+  const read = async (name) => {
+    if (name === 'report.json') return Buffer.from(JSON.stringify(manifest));
+    if (!files.has(name)) throw Error('不存在');
+    return files.get(name);
+  };
+  return { report: audit(sources, 'v2', 'v1'), sources, manifest, record, files, read, shot };
+}
+test('逐条核对批次、版本、业务关联与画面摘要，保留原表', async () => {
+  const f = fixture();
+  const result = await verify(f.report, f.read);
+  assert.deepEqual(result.attachments, { runId: '演练批次', matched: 1, failed: 0, other: 0 });
+  assert.equal(result.evidenced, 1);
+  assert.equal(f.report.attachments, undefined);
+  assert.match(markdown(result), /1 张画面 SHA-256 与报告一致/);
+});
+test('删图、错批、错误结论、同号重复、替换截图和无效路径均在对应表行指出', async () => {
+  const mutate = [
+    (f) => f.files.clear(),
+    (f) => {
+      f.manifest.run_id = '其他批次';
+    },
+    (f) => {
+      f.record.result = 'failed';
+    },
+    (f) => {
+      f.manifest.results.push({ ...f.record });
+    },
+    (f) => f.files.set(f.shot, Buffer.concat([f.files.get(f.shot), Buffer.from('改')])),
+    (f) => {
+      f.record.steps.push({ number: 1, screenshot: '../outside.png' });
+    },
+    (f) => {
+      delete f.manifest.screenshotSha256[f.shot];
+    },
+  ];
+  for (const change of mutate) {
+    const f = fixture();
+    change(f);
+    const result = await verify(f.report, f.read);
+    assert.equal(result.evidenced, 0);
+    assert.equal(result.attachments.failed, 1);
+    assert.deepEqual(
+      result.issues.map((i) => [i.rule, i.file, i.line, i.id]),
+      [['证据包不匹配', 'runs.csv', 2, 'C1']]
+    );
+    assert.equal(result.comparison.entries[0].observation, '本版证据包待复核');
+  }
+});
+test('旧证据包、其他形式依据和未附截图的记录保留不同核验口径', async () => {
+  const f = fixture();
+  delete f.manifest.screenshotSha256;
+  assert.match((await verify(f.report, f.read)).trace[0].attachment.detail, /未提供摘要/);
+  f.report.trace[0].evidence = '走查会议纪要 12';
+  assert.equal((await verify(f.report, f.read)).attachments.other, 1);
+  const g = fixture();
+  g.record.screenshot = null;
+  g.record.evidence = 'report.json · T1-C1';
+  g.report.trace[0].evidence = g.record.evidence;
+  assert.match((await verify(g.report, g.read)).trace[0].attachment.detail, /未附截图/);
+  await assert.rejects(
+    verify(g.report, async () => new Uint8Array()),
+    /目录根部/
+  );
+});

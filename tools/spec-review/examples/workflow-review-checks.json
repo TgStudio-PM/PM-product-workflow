@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "checks": [
+    {
+      "id": "same-record",
+      "headingPath": [
+        "原型需求迭代与接续",
+        "从原型走到开发实现，再接收反馈",
+        "前后端说法不同，哪些结果可以签收？"
+      ],
+      "expect": "present",
+      "searchIn": "requirement",
+      "phrase": "用同一角色、同一记录共同复现",
+      "basis": "核对接收版本一致但反馈有分歧时，是否写明共同复现条件。"
+    },
+    {
+      "id": "partial-receipt",
+      "headingPath": [
+        "原型需求迭代与接续",
+        "从原型走到开发实现，再接收反馈",
+        "前后端说法不同，哪些结果可以签收？"
+      ],
+      "expect": "present",
+      "searchIn": "requirement",
+      "phrase": "局部通过只记进度，整条路径验过后再签收",
+      "basis": "核对整条路径是交付条件时，是否保留局部进度与整体验收的边界。"
+    }
+  ]
+}

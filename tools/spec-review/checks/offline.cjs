@@ -1,0 +1,61 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium, firefox } = require('playwright-core');
+const root = path.resolve(__dirname, '..');
+async function download(page, selector) {
+  const ready = page.waitForEvent('download');
+  await page.locator(selector).click();
+  return fs.readFile(await (await ready).path(), 'utf8');
+}
+async function run(engine) {
+  if (!['chromium', 'firefox'].includes(engine)) throw Error('请选择 chromium 或 firefox');
+  const browser = await (engine === 'firefox' ? firefox : chromium).launch();
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => dialog.accept());
+    const entry = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
+    await page.goto(pathToFileURL(entry).href);
+    await page.locator('#demo').click();
+    assert.equal(await page.locator('#list button').count(), 3);
+    await page.locator('#state').selectOption('需修改');
+    await page.getByRole('button', { name: '保存本条处置' }).click();
+    assert.match(await page.locator('#status').innerText(), /需要填写负责人/);
+    await page.locator('#owner').fill('评审人');
+    await page.locator('#note').fill('重新核对旧稿保存');
+    await page.getByRole('button', { name: '保存本条处置' }).click();
+    await page.locator('#guardPanel > summary').click();
+    await page.locator('#guardFile').setInputFiles(path.join(root, 'examples', 'checks.json'));
+    await page.locator('#guardRows article').first().waitFor();
+    await page.locator('#guardRows article').first().locator('summary').last().click();
+    assert.match(await page.locator('#guardRows article').first().innerText(), /L5/);
+    const saved = JSON.parse(await download(page, '#backup'));
+    assert.equal(saved.decisions.length, 1);
+    assert.match(await download(page, '#report'), /重新核对旧稿保存/);
+    await page.reload();
+    await page.locator('#bundleFile').setInputFiles({
+      name: 'review.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(saved)),
+    });
+    await page.waitForFunction(() => document.querySelectorAll('#guardRows article').length === 2);
+    assert.match(await page.locator('#count').innerText(), /已填写处置 1/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      '页面不能产生横向溢出'
+    );
+    assert.deepEqual(errors, []);
+    console.log(engine, browser.version(), 'offline workflow passed');
+  } finally {
+    await browser.close();
+  }
+}
+run(process.argv[2] || 'chromium').catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

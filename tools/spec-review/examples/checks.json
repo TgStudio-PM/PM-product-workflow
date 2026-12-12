@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "checks": [
+    {
+      "id": "draft-preservation",
+      "clauseId": "P-11",
+      "expect": "present",
+      "phrase": "历史草稿允许继续保存",
+      "basis": "虚构复评记录 · 已有草稿继续保存"
+    },
+    {
+      "id": "old-optional-wording",
+      "clauseId": "P-11",
+      "expect": "absent",
+      "phrase": "提交时备注选填",
+      "basis": "虚构复评记录 · 新提交口径已经变更"
+    }
+  ]
+}

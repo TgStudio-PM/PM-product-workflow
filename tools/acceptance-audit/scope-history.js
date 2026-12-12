@@ -1,0 +1,237 @@
+/* Each round carries its own requirement and case definitions. */
+(function () {
+  'use strict';
+  function snapshot(tables, report) {
+    const audit =
+      typeof module !== 'undefined' && module.exports
+        ? require('./audit')
+        : globalThis.AcceptanceAudit;
+    const trace = new Map(report.trace.filter((t) => t.caseLine).map((t) => [t.caseLine, t]));
+    const requirements = audit.readTable('requirements', tables.requirements).map((r) => ({
+      id: r.requirement_id,
+      title: r.title,
+      status: r.source_status || '',
+      sourceVersion: r.version ?? null,
+      sourceLine: r.source_line || '',
+      line: r.line,
+    }));
+    const cases = audit.readTable('cases', tables.cases).map((c) => {
+      const t = trace.get(c.line);
+      return {
+        id: c.case_id,
+        requirement: c.requirement_id,
+        title: c.scenario,
+        revision: c.case_revision || '',
+        line: c.line,
+        state: t.state,
+        runLines: t.runLines,
+        evidence: t.evidence,
+        batch: t.runId || '',
+        resultRevision: t.caseRevision || '',
+        attachment: t.attachment?.state || '',
+      };
+    });
+    return {
+      kind: 'pm-acceptance-snapshot',
+      schema: 1,
+      version: report.version,
+      requirements,
+      cases,
+    };
+  }
+  function validate(s) {
+    if (
+      s?.kind !== 'pm-acceptance-snapshot' ||
+      s.schema !== 1 ||
+      typeof s.version !== 'string' ||
+      !s.version.trim()
+    )
+      throw Error('请选择由验收工具导出的版本快照 JSON');
+    for (const key of ['requirements', 'cases']) {
+      const rows = s[key],
+        lines = new Set();
+      if (!Array.isArray(rows)) throw Error('版本快照缺少 ' + key);
+      for (const row of rows) {
+        const fields =
+          key === 'requirements'
+            ? ['id', 'title', 'status', 'sourceLine']
+            : [
+                'id',
+                'requirement',
+                'title',
+                'revision',
+                'state',
+                'evidence',
+                'batch',
+                'resultRevision',
+                'attachment',
+              ];
+        if (
+          !row ||
+          fields.some((k) => typeof row[k] !== 'string') ||
+          !Number.isSafeInteger(row.line) ||
+          row.line < 1 ||
+          lines.has(row.line)
+        )
+          throw Error('快照 ' + key + ' 行格式无效或源行重复');
+        lines.add(row.line);
+        if (
+          key === 'requirements' &&
+          row.sourceVersion !== null &&
+          typeof row.sourceVersion !== 'string'
+        )
+          throw Error('快照需求来源版本无效');
+        if (
+          key === 'cases' &&
+          (!Array.isArray(row.runLines) ||
+            row.runLines.some((n) => !Number.isSafeInteger(n) || n < 1))
+        )
+          throw Error('快照执行记录行号无效');
+      }
+    }
+    return s;
+  }
+  function group(rows, key) {
+    const index = new Map();
+    for (const row of rows) {
+      const k = row[key];
+      if (!index.has(k)) index.set(k, []);
+      index.get(k).push(row);
+    }
+    return index;
+  }
+  function compare(before, after) {
+    validate(before);
+    validate(after);
+    const entries = [];
+    for (const type of ['requirements', 'cases']) {
+      const a = group(before[type], 'id'),
+        b = group(after[type], 'id');
+      const beforeCases = type === 'requirements' ? group(before.cases, 'requirement') : null;
+      const afterCases = type === 'requirements' ? group(after.cases, 'requirement') : null;
+      for (const id of new Set([...a.keys(), ...b.keys()])) {
+        const old = a.get(id) || [],
+          now = b.get(id) || [];
+        const changes = [];
+        if (!id || old.length > 1 || now.length > 1) changes.push('编号待核对');
+        else if (!old.length) changes.push('本轮新增');
+        else if (!now.length) changes.push('本轮不在清单');
+        else {
+          const x = old[0],
+            y = now[0];
+          if (x.title !== y.title)
+            changes.push(type === 'requirements' ? '需求标题变化' : '场景说明变化');
+          if (type === 'requirements') {
+            if (x.status !== y.status) changes.push('需求状态变化');
+            const mismatch = (r, version) =>
+              r.sourceVersion !== null && r.sourceVersion !== version;
+            if (
+              mismatch(x, before.version) !== mismatch(y, after.version) ||
+              (mismatch(y, after.version) && x.sourceVersion !== y.sourceVersion)
+            )
+              changes.push('来源版本适用情况变化');
+            const links = (map) => (map.get(id) || []).map((c) => c.id).sort();
+            if (JSON.stringify(links(beforeCases)) !== JSON.stringify(links(afterCases)))
+              changes.push('关联用例变化');
+          } else {
+            if (x.requirement !== y.requirement) changes.push('所属需求变化');
+            if (x.revision !== y.revision) changes.push('路径版本变化');
+            if (x.state !== y.state) changes.push('执行状态变化');
+            if (
+              x.resultRevision !== y.resultRevision ||
+              x.evidence !== y.evidence ||
+              x.batch !== y.batch ||
+              x.attachment !== y.attachment
+            )
+              changes.push('执行依据变化');
+          }
+        }
+        entries.push({ type, id, changes, before: old, after: now });
+      }
+    }
+    return {
+      beforeVersion: before.version,
+      afterVersion: after.version,
+      changed: entries.filter((e) => e.changes.length).length,
+      entries,
+    };
+  }
+  function side(rows, type) {
+    return (
+      rows
+        .map((r) =>
+          type === 'requirements'
+            ? [
+                r.title,
+                r.status,
+                '需求表行 ' + r.line,
+                r.sourceVersion !== null ? '来源版本 ' + (r.sourceVersion || '（空）') : '',
+                r.sourceLine ? '条款原文行 ' + r.sourceLine : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : [
+                '需求 ' + (r.requirement || '—'),
+                r.title,
+                '用例表行 ' + r.line,
+                r.state,
+                r.runLines.length ? '执行表行 ' + r.runLines.join('、') : '',
+                r.batch ? '批次 ' + r.batch : '',
+                r.evidence,
+                r.revision ? '用例路径 ' + r.revision : '',
+                r.resultRevision && r.resultRevision !== r.revision
+                  ? '执行路径 ' + r.resultRevision
+                  : '',
+                r.attachment
+                  ? '附件 ' +
+                    ({ matched: '匹配', failed: '待复核', other: '其他形式' }[r.attachment] ||
+                      r.attachment)
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+        )
+        .join(' ／ ') || '—'
+    );
+  }
+  function markdown(result) {
+    const cell = (v) =>
+      String(v)
+        .replace(/[\r\n]+/g, ' ')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replace(/([\\`*_{}\[\]()|])/g, '\\$1');
+    const lines = [
+      '## 两轮验收清单对照',
+      '',
+      cell(result.beforeVersion) +
+        ' → ' +
+        cell(result.afterVersion) +
+        '，有变化或待核对的编号 ' +
+        result.changed +
+        ' 个。清单移除、路径改变与执行状态分别记录。',
+      '',
+      '| 对象 | 编号 | 变化 | 上轮 | 本轮 |',
+      '| --- | --- | --- | --- | --- |',
+    ];
+    for (const e of result.entries.filter((e) => e.changes.length))
+      lines.push(
+        '| ' +
+          [
+            e.type === 'cases' ? '用例' : '需求',
+            e.id || '（空）',
+            e.changes.join('、'),
+            side(e.before, e.type),
+            side(e.after, e.type),
+          ]
+            .map(cell)
+            .join(' | ') +
+          ' |'
+      );
+    return lines.join('\n') + '\n';
+  }
+  const api = { snapshot, validate, compare, side, markdown };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else globalThis.ScopeHistory = api;
+})();

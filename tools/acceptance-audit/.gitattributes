@@ -1,0 +1,4 @@
+vendor/*.js -text
+vendor/*.map -text
+vendor/licenses/* -text
+*.xlsx binary

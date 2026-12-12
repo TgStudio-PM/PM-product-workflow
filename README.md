@@ -25,6 +25,8 @@
 
 | 本轮需要 | 按需使用 |
 | --- | --- |
+| 对照两版需求条款，记录影响与处置 | [需求条款变更评审](tools/spec-review/README.md) |
+| 按交付版本检查需求、用例和执行证据 | [验收数据诊断](tools/acceptance-audit/README.md) |
 | 评审现有界面，或落实明确的界面调整 | `gov-ui-reviewer` / `gov-ui-refactor` |
 | 核对事实、同步已确认变化或记录重要错误 | `pm-prototype-memory` |
 | 换会话继续未完成工作 | `pm-prototype-handover` |

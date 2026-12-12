@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>验收数据诊断 · PM Acceptance Audit</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header><b>验收数据诊断</b><span>交付评审工作台</span></header>
+    <main>
+      <h1>本轮交付能追溯到哪些验收记录？</h1>
+      <p>
+        载入验收工作簿或三张 CSV 表，按版本检查需求覆盖、用例关联和执行依据。文件仅在当前页处理。
+      </p>
+      <form id="inputs">
+        <label for="inputMode">输入方式</label>
+        <select id="inputMode">
+          <option value="csv">三个 CSV 文件</option>
+          <option value="xlsx">一个 Excel 工作簿 (.xlsx)</option>
+          <option value="example">内置借阅示例</option>
+        </select>
+        <p id="examplePanel" hidden>
+          示例内含 v1.1、v1.2 两个执行版本。可修改版本后重新检查，也可<a
+            href="examples/sample-acceptance.xlsx"
+            download
+            >下载示例工作簿</a
+          >。
+        </p>
+        <section class="inputs" id="csvPanel">
+          <label
+            >需求清单 <small>requirements.csv</small
+            ><input type="file" id="requirements" accept=".csv,text/csv"
+          /></label>
+          <label
+            >验收用例 <small>cases.csv</small><input type="file" id="cases" accept=".csv,text/csv"
+          /></label>
+          <label
+            >执行记录 <small>runs.csv</small><input type="file" id="runs" accept=".csv,text/csv"
+          /></label>
+        </section>
+        <label id="encodingLabel"
+          >CSV 编码
+          <select id="encoding">
+            <option value="auto">自动识别 UTF-8 或带 BOM 的 Unicode</option>
+            <option value="gb18030">简体中文 GB18030 / GBK</option>
+            <option value="utf-16le">UTF-16 LE</option>
+            <option value="utf-16be">UTF-16 BE</option>
+          </select></label
+        >
+        <section id="xlsxPanel" hidden>
+          <label>选择工作簿 <input id="xlsxFile" type="file" accept=".xlsx" /></label>
+          <p>读取后可调整工作表及表头行。从 Excel 或 WPS 保存为 .xlsx，编号建议保存为文本。</p>
+          <div class="inputs" id="sheetMap"></div>
+        </section>
+        <details id="mappingPanel">
+          <summary>已有表格使用了其他列名</summary>
+          <p>
+            读取已选的数据源，把原表列对应到所需字段。列配置只保存表头与列位置，可在同格式的下一轮复用。
+          </p>
+          <div class="bar">
+            <button type="button" class="secondary" id="inspectColumns">读取原表列名</button
+            ><button type="button" class="secondary" id="importColumns">导入列配置</button
+            ><input type="file" id="columnFile" accept=".json" hidden /><button
+              type="button"
+              class="secondary"
+              id="exportColumns"
+              disabled
+            >
+              导出列配置</button
+            ><button type="button" class="secondary" id="resetColumns" disabled>
+              恢复标准列名
+            </button>
+          </div>
+          <div id="columnControls"></div>
+          <p id="columnStatus" role="status"></p>
+        </details>
+        <details>
+          <summary>核对本批原型复验证据包</summary>
+          <label
+            >选择解压后含 report.json 的目录
+            <input type="file" id="evidenceDir" webkitdirectory multiple />
+          </label>
+          <button type="button" id="clearEvidence" class="secondary" hidden>清除证据目录</button>
+        </details>
+        <details>
+          <summary>与上轮需求和用例清单对照</summary>
+          <label>上轮验收快照 JSON<input id="previousSnapshot" type="file" accept=".json" /></label>
+          <button id="clearSnapshot" class="secondary" type="button" hidden>清除上轮快照</button>
+        </details>
+        <div class="bar">
+          <label>目标版本 <input id="version" required placeholder="例如 v1.2" /></label
+          ><label>对照基线（可选） <input id="baseline" placeholder="例如 v1.1" /></label
+          ><button>检查文件</button
+          ><button type="button" id="demo" class="secondary">体验示例</button>
+        </div>
+      </form>
+      <p id="status" role="status" aria-live="polite">可先打开示例，再换成自己的文件。</p>
+      <section id="result" hidden>
+        <div id="metrics" class="metrics"></div>
+        <div class="bar">
+          <h2>待核对事项</h2>
+          <label
+            >筛选问题
+            <select id="filter"></select></label
+          ><button id="save" class="secondary">导出完整报告</button>
+          <button id="saveSnapshot" class="secondary">保存本轮快照</button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>问题</th>
+                <th>文件 / 行</th>
+                <th>对象</th>
+                <th>下一步</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="bar" id="issuesPager" hidden>
+          <button id="issuesPrev" class="secondary">上一页问题</button><span id="issuesPage"></span
+          ><button id="issuesNext" class="secondary">下一页问题</button>
+        </div>
+        <p id="note"></p>
+        <details id="tracePanel">
+          <summary>逐条核对需求、用例与执行依据</summary>
+          <label for="traceSearch">查找编号、场景或执行依据</label>
+          <input id="traceSearch" type="search" />
+          <p id="traceCount"></p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>需求</th>
+                  <th>验收用例</th>
+                  <th>本版执行</th>
+                  <th>执行依据</th>
+                  <th>其他执行版本</th>
+                </tr>
+              </thead>
+              <tbody id="traceRows"></tbody>
+            </table>
+          </div>
+          <div class="bar" id="tracePager" hidden>
+            <button id="tracePrev" class="secondary">上一页明细</button><span id="tracePage"></span
+            ><button id="traceNext" class="secondary">下一页明细</button>
+          </div>
+        </details>
+      </section>
+      <details id="comparePanel" hidden>
+        <summary>两版执行对照</summary>
+        <p id="compareNote"></p>
+        <label for="compareFilter">筛选观察结果</label>
+        <select id="compareFilter"></select>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>用例</th>
+                <th>基线记录</th>
+                <th>本版记录</th>
+                <th>观察</th>
+                <th>匹配依据</th>
+              </tr>
+            </thead>
+            <tbody id="compareRows"></tbody>
+          </table>
+        </div>
+        <div class="bar" id="comparePager" hidden>
+          <button id="comparePrev" class="secondary">上一页对照</button
+          ><span id="comparePage"></span
+          ><button id="compareNext" class="secondary">下一页对照</button>
+        </div>
+      </details>
+      <details id="scopePanel" hidden>
+        <summary>两轮需求和用例清单变化</summary>
+        <p id="scopeNote"></p>
+        <label
+          >显示范围<select id="scopeFilter">
+            <option value="changed">有变化或待核对</option>
+            <option value="all">全部编号</option>
+          </select></label
+        >
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>对象与编号</th>
+                <th>变化</th>
+                <th>上轮</th>
+                <th>本轮</th>
+              </tr>
+            </thead>
+            <tbody id="scopeRows"></tbody>
+          </table>
+        </div>
+        <div class="bar" id="scopePager" hidden>
+          <button id="scopePrev" class="secondary">上一页清单</button><span id="scopePage"></span
+          ><button id="scopeNext" class="secondary">下一页清单</button>
+        </div>
+      </details>
+      <details>
+        <summary>CSV 列名与使用约定</summary>
+        <p>
+          需求表使用「需求编号、需求标题」，用例表使用「用例编号、需求编号、验收场景」，执行表使用「用例编号、交付版本、执行结果、执行依据」。同目录
+          examples 文件夹提供对应的英文表头模板。
+        </p>
+        <p>
+          同一用例每个版本提供一条最终执行记录。结果可填通过、失败、阻塞、待执行，或
+          passed、failed、blocked、pending。依据栏可填复现记录或证据位置。
+        </p>
+      </details>
+    </main>
+    <script src="audit.js"></script>
+    <script src="scope-history.js"></script>
+    <script src="evidence.js"></script>
+    <script src="column-map.js"></script>
+    <script src="vendor/read-excel-file.min.js"></script>
+    <script src="workbook.js"></script>
+    <script src="example.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
