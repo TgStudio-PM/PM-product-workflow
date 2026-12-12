@@ -351,11 +351,14 @@ def _resolve_reference(
     target = PurePosixPath(*components).as_posix()
     if navigation_directories is not None and target in navigation_directories:
         return
-    if target not in files or (navigation_directories is not None and _expects_directory(decoded)):
+    expects_directory = _expects_directory(decoded)
+    if target not in files or expects_directory:
         detail = f"referencing_file={json.dumps(base_file, ensure_ascii=True)}"
         # Decoding may expose a rooted path or drive that was hidden from urlsplit.
         if not decoded.startswith("/") and not re.search(r"(?:^|/)[A-Za-z][A-Za-z0-9+.-]*:", target):
             detail += f", missing_target={json.dumps(target, ensure_ascii=True)}"
+        if expects_directory:
+            detail += ", expects_directory=true"
         raise PackageError(f"ASSET-03 static preview has an unresolved local resource reference ({detail})")
 
 

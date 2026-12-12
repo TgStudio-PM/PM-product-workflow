@@ -639,6 +639,21 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                 with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing.svg"'):
                     package.build(self.source, self.profile_path, self.root / "rejected.zip")
 
+    def test_static_resource_path_cannot_end_in_a_directory_delimiter(self) -> None:
+        self.write("index.html", '<img src="marker.svg" alt="Marker">')
+        self.write("marker.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", ["index.html", "marker.svg"], ["index.html"], "index.html")
+        self.build_and_verify()
+        for html in ('<img src="marker.svg/" alt="Marker">', '<style>h1 { background: url(marker.svg/.); }</style>'):
+            with self.subTest(html=html):
+                self.write("index.html", html)
+                rejected = self.root / "rejected.zip"
+                with self.assertRaisesRegex(
+                    package.PackageError, 'ASSET-03.*missing_target="marker.svg", expects_directory=true',
+                ):
+                    package.build(self.source, self.profile_path, rejected)
+                self.assertFalse(rejected.exists())
+
     def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
         for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
             with self.subTest(reference=reference):
