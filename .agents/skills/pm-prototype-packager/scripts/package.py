@@ -320,6 +320,10 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     pages = profile.get("pages") or [entry]
     css_url = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
     css_import = re.compile(r"@import\s+(?:url\(\s*)?(?:['\"]([^'\"]+)['\"]|([^'\"\s);]+))", re.IGNORECASE)
+    css_comment_or_string = re.compile(
+        r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(/\*.*?(?:\*/|$))""",
+        re.DOTALL,
+    )
     js_module = re.compile(r"(?m)^\s*import\s+(?!\()|\bimport\s*\(|\bexport\s+[^;\n]*\sfrom\s*['\"]")
     js_network = re.compile(
         r"\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\s*\(|\bEventSource\s*\(|"
@@ -329,6 +333,9 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     )
 
     def audit_css(text: str, filename: str) -> None:
+        text = css_comment_or_string.sub(
+            lambda match: " " if match.group(1) else match.group(), text,
+        )
         for match in css_url.finditer(text):
             _resolve_reference(filename, match.group(2), files)
         for match in css_import.finditer(text):
