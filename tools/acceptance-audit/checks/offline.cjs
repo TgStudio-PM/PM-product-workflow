@@ -83,6 +83,43 @@ async function run(engine) {
     assert.match(await page.locator('#compareRows tr').filter({ hasText: 'C-03' }).innerText(),
       /本版通过依据待核对/);
     assert.match(await download(page, '#save'), /C-03.*本轮通过依据待核对/);
+    const { suggest } = require('../column-map');
+    const fresh = suggest(csv);
+    const outdated = structuredClone(fresh);
+    outdated.tables.requirements.assign.title = 2;
+    delete outdated.tables.requirements.assign.version;
+    await page.evaluate(() => {
+      const original = File.prototype.text;
+      window.pendingColumns = new Map();
+      window.finishedColumns = [];
+      File.prototype.text = async function () {
+        if (!this.name.startsWith('delayed-')) return original.call(this);
+        await new Promise((resolve) => window.pendingColumns.set(this.name, resolve));
+        const text = await original.call(this);
+        window.finishedColumns.push(this.name);
+        return text;
+      };
+    });
+    async function selectColumns(name, profile) {
+      await page.locator('#columnFile').setInputFiles({
+        name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(profile)),
+      });
+    }
+    await selectColumns('delayed-before-demo.json', outdated);
+    await page.waitForFunction(() => window.pendingColumns.has('delayed-before-demo.json'));
+    await page.locator('#demo').click();
+    await page.evaluate(() => window.pendingColumns.get('delayed-before-demo.json')());
+    await page.waitForFunction(() => window.finishedColumns.length === 1);
+    assert.equal(await page.locator('#result').isVisible(), true);
+    await selectColumns('delayed-before-new-choice.json', outdated);
+    await page.waitForFunction(() => window.pendingColumns.has('delayed-before-new-choice.json'));
+    await selectColumns('new-choice.json', fresh);
+    await page.locator('#columnStatus').filter({ hasText: '配置已载入' }).waitFor({ state: 'attached' });
+    await page.evaluate(() => window.pendingColumns.get('delayed-before-new-choice.json')());
+    await page.waitForFunction(() => window.finishedColumns.length === 2);
+    await page.locator('#mappingPanel > summary').click();
+    const chosen = JSON.parse(await download(page, '#exportColumns'));
+    assert.deepEqual(chosen, fresh);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
