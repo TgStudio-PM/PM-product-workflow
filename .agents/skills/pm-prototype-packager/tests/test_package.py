@@ -408,6 +408,21 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:1"):
             package.build(self.source, self.profile_path, self.output)
 
+    def test_inline_markdown_target_preserves_balanced_and_escaped_parentheses(self) -> None:
+        self.write("docs/guide.md", """[review](note(2).md "Review (2)")
+[nested](review((final)).md#decision)
+[escaped](note\\(2\\).md)
+[angle](<review (2).md> 'Review note')
+""")
+        for name in ("note(2).md", "review((final)).md", "review (2).md"):
+            self.write(f"docs/{name}", "handoff content")
+        self.profile("backend-requirements", ["docs"], ["docs/guide.md"], "docs/guide.md")
+        self.build_and_verify()
+        self.write("docs/guide.md", "## Handoff\n[missing](review(3).md)\n")
+        with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:2"):
+            package.build(self.source, self.profile_path, self.root / "rejected.zip")
+        self.assertFalse((self.root / "rejected.zip").exists())
+
     def test_reference_markdown_links_resolve_with_normalized_labels_and_titles(self) -> None:
         self.write("docs/guide.md", """[setup][  INSTALL   Steps ]\n\n[space path][]\n\n[INSTALL steps]: <setup.md> \"Setup guide\"\n[space path]: <path with spaces.md> 'A title'\n""")
         self.write("docs/setup.md", "setup")

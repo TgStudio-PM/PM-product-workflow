@@ -379,8 +379,10 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
 
 
-_MARKDOWN_INLINE_LINK = re.compile(
-    r"!?\[[^\]\n]*\]\(\s*(?:<([^>\n]*)>|([^\s)]+))(?:\s+[^)\n]*)?\s*\)"
+_MARKDOWN_INLINE_START = re.compile(r"!?\[[^\]\n]*\]\(\s*")
+_MARKDOWN_ANGLE_TARGET = re.compile(r"<([^>\r\n]*)>")
+_MARKDOWN_INLINE_END = re.compile(
+    r"""(?:\s+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?\s*\)"""
 )
 _MARKDOWN_REFERENCE_DEFINITION = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))"
@@ -391,6 +393,37 @@ _MARKDOWN_REFERENCE_USE = re.compile(r"!?\[([^\]\n]+)\]\[([^\]\n]*)\]")
 
 def _normalize_markdown_label(label: str) -> str:
     return " ".join(label.split()).casefold()
+
+
+def _inline_markdown_target(text: str, start: int) -> str | None:
+    if text[start:start + 1] == "<":
+        angle = _MARKDOWN_ANGLE_TARGET.match(text, start)
+        if angle and _MARKDOWN_INLINE_END.match(text, angle.end()):
+            return angle.group(1)
+        return None
+
+    position = start
+    depth = 0
+    target: list[str] = []
+    while position < len(text):
+        char = text[position]
+        if char.isspace():
+            break
+        if char == "\\" and text[position + 1:position + 2] in ("(", ")", "\\"):
+            target.append(text[position + 1])
+            position += 2
+            continue
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                break
+            depth -= 1
+        target.append(char)
+        position += 1
+    if not target or depth or not _MARKDOWN_INLINE_END.match(text, position):
+        return None
+    return "".join(target)
 
 
 def _strip_markdown_code(text: str) -> str:
@@ -471,11 +504,10 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
             if resolved not in archive_paths:
                 raise PackageError(f"MARKDOWN-01 unresolved relative link in package: {name}:{line}")
 
-        for match in _MARKDOWN_INLINE_LINK.finditer(body):
-            target = match.group(1) if match.group(1) is not None else match.group(2)
-            if not target:
-                continue
-            audit_target(target, match.start())
+        for match in _MARKDOWN_INLINE_START.finditer(body):
+            target = _inline_markdown_target(body, match.end())
+            if target:
+                audit_target(target, match.start())
         for match in _MARKDOWN_REFERENCE_USE.finditer(body):
             label = match.group(2) or match.group(1)
             target = definitions.get(_normalize_markdown_label(label))
