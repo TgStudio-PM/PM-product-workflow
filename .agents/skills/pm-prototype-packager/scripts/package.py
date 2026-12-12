@@ -335,7 +335,13 @@ def _resolve_reference(
     ref = reference.strip()
     if not ref or ref.startswith("#") or ref.casefold().startswith("data:"):
         return
-    parts = urlsplit(ref)
+    try:
+        parts = urlsplit(ref)
+    except ValueError:
+        raise PackageError(
+            "ASSET-01 static preview contains an invalid external runtime reference "
+            f"(referencing_file={json.dumps(base_file, ensure_ascii=True)})"
+        ) from None
     if parts.scheme or parts.netloc or ref.startswith("/") or ref.startswith("\\"):
         raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
     decoded = unquote(parts.path).replace("\\", "/")
@@ -573,7 +579,11 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
         body = "".join(body_lines)
 
         def audit_target(target: str, offset: int) -> None:
-            parts = urlsplit(target)
+            try:
+                parts = urlsplit(target)
+            except ValueError:
+                # A malformed URL authority is outside the package-relative audit.
+                return
             # External URLs, absolute URLs, and fragment-only links are outside
             # this package-relative audit.
             if parts.scheme or parts.netloc or target.startswith(("/", "\\")) or not parts.path:
