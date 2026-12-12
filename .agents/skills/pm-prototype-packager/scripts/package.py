@@ -292,8 +292,11 @@ class _ReferenceParser(html.parser.HTMLParser):
         )
         if active_link:
             self._check_active_data_reference(href)
-        if href and (tag_name != "a" or any(item in rel for item in ("stylesheet", "icon", "preload", "modulepreload"))):
-            self.refs.append(("href", href))
+        if href:
+            if tag_name != "a" or any(item in rel for item in ("stylesheet", "icon", "preload", "modulepreload")):
+                self.refs.append(("href", href))
+            elif not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|[/\\]", href.lstrip()):
+                self.refs.append(("navigation", href))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -311,7 +314,18 @@ class _ReferenceParser(html.parser.HTMLParser):
             self.inline_scripts.append(data)
 
 
-def _resolve_reference(base_file: str, reference: str, files: dict[str, bytes]) -> None:
+def _parent_directories(files: Iterable[str]) -> set[str]:
+    return {parent.as_posix() for name in files for parent in PurePosixPath(name).parents}
+
+
+def _expects_directory(path: str) -> bool:
+    return path.rsplit("/", 1)[-1] in ("", ".", "..")
+
+
+def _resolve_reference(
+    base_file: str, reference: str, files: dict[str, bytes], *,
+    navigation_directories: set[str] | None = None,
+) -> None:
     ref = reference.strip()
     if not ref or ref.startswith("#") or ref.casefold().startswith("data:"):
         return
@@ -333,7 +347,9 @@ def _resolve_reference(base_file: str, reference: str, files: dict[str, bytes]) 
         else:
             components.append(part)
     target = PurePosixPath(*components).as_posix()
-    if target not in files:
+    if navigation_directories is not None and target in navigation_directories:
+        return
+    if target not in files or (navigation_directories is not None and _expects_directory(decoded)):
         detail = f"referencing_file={json.dumps(base_file, ensure_ascii=True)}"
         # Decoding may expose a rooted path or drive that was hidden from urlsplit.
         if not decoded.startswith("/") and not re.search(r"(?:^|/)[A-Za-z][A-Za-z0-9+.-]*:", target):
@@ -346,6 +362,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     if not isinstance(entry, str) or entry not in files or PurePosixPath(entry).suffix.casefold() != ".html":
         raise PackageError("ASSET-06 static-preview entry must be an included HTML file")
     pages = profile.get("pages") or [entry]
+    navigation_directories = _parent_directories(files)
     css_url = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
     css_import = re.compile(r"@import\s+(?:url\(\s*)?(?:['\"]([^'\"]+)['\"]|([^'\"\s);]+))", re.IGNORECASE)
     css_comment_or_string = re.compile(
@@ -391,8 +408,11 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                 raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
             if parser.has_module_script:
                 raise PackageError("ASSET-07 static preview contains a module script")
-            for _, ref in parser.refs:
-                _resolve_reference(name, ref, files)
+            for kind, ref in parser.refs:
+                if kind == "navigation":
+                    _resolve_reference(name, ref, files, navigation_directories=navigation_directories)
+                else:
+                    _resolve_reference(name, ref, files)
             for inline_css in parser.inline_css:
                 audit_css(inline_css, name)
             for inline_script in parser.inline_scripts:
@@ -489,9 +509,7 @@ def _strip_markdown_code(text: str) -> str:
 def _audit_markdown(files: dict[str, bytes]) -> None:
     """Check common inline and used reference-style relative links in Markdown."""
     archive_paths = set(files)
-    archive_directories = {
-        parent.as_posix() for path in files for parent in PurePosixPath(path).parents
-    }
+    archive_directories = _parent_directories(files)
     for name, content in files.items():
         if PurePosixPath(name).suffix.casefold() != ".md":
             continue
@@ -539,8 +557,7 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
             if escaped:
                 raise PackageError(f"MARKDOWN-02 relative link escapes bundle root: {name}:{line}")
             resolved = PurePosixPath(*components).as_posix()
-            expects_directory = decoded.rsplit("/", 1)[-1] in ("", ".", "..")
-            if resolved not in archive_directories and (expects_directory or resolved not in archive_paths):
+            if resolved not in archive_directories and (_expects_directory(decoded) or resolved not in archive_paths):
                 raise PackageError(f"MARKDOWN-01 unresolved relative link in package: {name}:{line}")
 
         for match in _MARKDOWN_INLINE_START.finditer(body):

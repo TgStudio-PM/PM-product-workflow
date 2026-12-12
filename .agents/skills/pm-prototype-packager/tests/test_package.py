@@ -581,6 +581,28 @@ h1 { --marker: "/* literal */"; background-image: url(marker.svg); }
             package.build(self.source, self.profile_path, self.root / "rejected.zip")
         self.assertEqual(list(package._srcset_urls("one.svg, two.svg")), ["one.svg", "two.svg"])
 
+    def test_static_preview_checks_relative_navigation_and_download_targets(self) -> None:
+        self.write("pages/index.html", """
+<a href="detail.html?tab=history#task">Open detail</a>
+<a href="../notes/export.txt" download>Get notes</a>
+<a href="../notes/">Browse notes</a>
+<a href="?tab=history">Same page</a>
+<a href="#record">Same section</a>
+<a href="https://example.invalid/reference">Public documentation</a>
+<a href="mailto:review@example.invalid">Contact</a>
+""")
+        self.write("pages/detail.html", "<h1 id=task>Detail</h1>")
+        self.write("notes/export.txt", "local download")
+        self.profile("static-preview", ["pages", "notes"], ["pages/index.html"], "pages/index.html")
+        self.build_and_verify()
+        for href in ("detail-missing.html", "../notes/export.txt/"):
+            with self.subTest(href=href):
+                self.write("pages/index.html", f'<a href="{href}">Open</a>')
+                rejected = self.root / "rejected.zip"
+                with self.assertRaisesRegex(package.PackageError, "ASSET-03.*pages/index.html"):
+                    package.build(self.source, self.profile_path, rejected)
+                self.assertFalse(rejected.exists())
+
     def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
         for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
             with self.subTest(reference=reference):
