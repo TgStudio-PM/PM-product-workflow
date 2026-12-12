@@ -567,6 +567,20 @@ h1 { --marker: "/* literal */"; background-image: url(marker.svg); }
             package.build(self.source, self.profile_path, candidate)
         self.assertFalse(candidate.exists())
 
+    def test_srcset_preserves_commas_in_urls_and_checks_other_candidates(self) -> None:
+        gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        self.write("index.html", f'<img srcset="{gif} 1x, marker,2x.svg 2x">')
+        self.write("marker,2x.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "marker,2x.svg"], ["index.html"],
+            "index.html", pages=["index.html"],
+        )
+        self.build_and_verify()
+        self.write("index.html", f'<img srcset="{gif} 1x, missing.svg 2x">')
+        with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing.svg"'):
+            package.build(self.source, self.profile_path, self.root / "rejected.zip")
+        self.assertEqual(list(package._srcset_urls("one.svg, two.svg")), ["one.svg", "two.svg"])
+
     def test_missing_asset_diagnostic_omits_encoded_absolute_paths(self) -> None:
         for reference in ("%2Fexample%2Fprivate-image.svg", "X%3A%5Cexample%5Cprivate-image.svg"):
             with self.subTest(reference=reference):
