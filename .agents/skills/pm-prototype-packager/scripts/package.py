@@ -210,6 +210,36 @@ def _collect_files(root: Path, profile: dict) -> dict[str, bytes]:
     return files
 
 
+def _srcset_urls(value: str) -> Iterable[str]:
+    """Collect candidate URLs without interpreting width and density descriptors."""
+    whitespace = " \t\r\n\f"
+    separators = whitespace + ","
+    position = 0
+    while position < len(value):
+        while position < len(value) and value[position] in separators:
+            position += 1
+        start = position
+        while position < len(value) and value[position] not in whitespace:
+            position += 1
+        candidate = value[start:position]
+        if not candidate:
+            break
+        # Commas within a URL belong to that URL, including data URI payloads.
+        yield candidate.rstrip(",")
+        if candidate.endswith(","):
+            continue
+        in_parentheses = False
+        while position < len(value):
+            char = value[position]
+            position += 1
+            if char == "," and not in_parentheses:
+                break
+            if char == "(":
+                in_parentheses = True
+            elif char == ")":
+                in_parentheses = False
+
+
 class _ReferenceParser(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -233,10 +263,8 @@ class _ReferenceParser(html.parser.HTMLParser):
             if tag_name in {"script", "iframe", "embed"}:
                 self._check_active_data_reference(values["src"])
         if values.get("srcset"):
-            for candidate in (values["srcset"] or "").split(","):
-                ref = candidate.strip().split()
-                if ref:
-                    self.refs.append(("srcset", ref[0]))
+            for url in _srcset_urls(values["srcset"] or ""):
+                self.refs.append(("srcset", url))
         if values.get("style"):
             self.inline_css.append(values["style"] or "")
         if tag_name == "object":
