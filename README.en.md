@@ -25,6 +25,8 @@ You can follow the guide without first installing Skills or filling out every te
 
 | Task | Optional tool or skill |
 | --- | --- |
+| Trace discovery findings to interview excerpts and counterexamples | [Research Notebook · independent project](https://github.com/TgStudio-PM/pm-research-notebook) |
+| Recheck the same browser journey on two versions after a fix | [Journey Check · independent project](https://github.com/TgStudio-PM/pm-journey-check) |
 | Compare two requirements revisions and record review decisions | [Specification review](tools/spec-review/README.md) |
 | Check requirement coverage and execution evidence for a delivery version | [Acceptance audit](tools/acceptance-audit/README.md) |
 | Review existing screens or implement a scoped UI adjustment | `gov-ui-reviewer` / `gov-ui-refactor` |

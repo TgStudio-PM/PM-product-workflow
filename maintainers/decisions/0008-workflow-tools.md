@@ -19,6 +19,6 @@
 
 ## 迁移与兼容
 
-迁入基线为同一组织以 MIT 发布的[条款评审 v0.1.0](https://github.com/TgStudio-PM/pm-spec-review/releases/tag/v0.1.0)及[验收诊断 v0.1.0](https://github.com/TgStudio-PM/pm-acceptance-audit/releases/tag/v0.1.0)。两仓旧版供历史下载和复现。原格式、离线入口、测试和[工作簿读取组件的再分发声明](../../tools/acceptance-audit/vendor/README.md)随代码保留。
+迁入基线为两个同组织 MIT 项目的 v0.1.0。[主仓迁入提交](https://github.com/TgStudio-PM/PM-product-workflow/commit/09af886021475f12b0982ef954969f6d273834ff)保存可复现的源码快照。自 2026-12-12 起，历史源码、当前维护和问题反馈统一从主仓获取。原格式、离线入口、测试和[工作簿读取组件的再分发声明](../../tools/acceptance-audit/vendor/README.md)随代码保留。
 
 本决定补充 [ADR 0005](0005-workflow-only-product.md) 中的可选工具。原型开发、业务路径验收和负责人签收仍依照使用者项目的实际要求进行。
