@@ -103,3 +103,18 @@ test('依据列的旧口径和子规则行不满足正文核对，转义竖线�
   assert.equal(state({ searchIn: 'all' }).matched, true);
   assert.throws(() => state({ searchIn: 'typo' }), /范围/);
 });
+test('完整范围识别含转义分隔符的依据并保留原始行', () => {
+  const text = '# [A] 规则\n| 编号 | 规则 | 依据 |\n| --- | --- | --- |\n| R1 | 保存 | A\\|B |';
+  const c = { id: 'g1', clauseId: 'R1', expect: 'absent', phrase: 'A|B', basis: '旧决定退出' };
+  const review = { ...bundle, before: text, after: text.replace('保存', '校对后保存') };
+  for (const clauseId of ['A', 'R1']) {
+    const checks = (searchIn) => [{ ...c, clauseId, searchIn }];
+    const full = evaluateChecks({ ...review, checks: checks('all') })[0].after;
+    assert.equal(full.state, '仍有待移除表述');
+    assert.deepEqual(full.lines, [{ line: 4, text: '| R1 | 校对后保存 | A\\|B |' }]);
+    const main = evaluateChecks({ ...review, checks: checks('requirement') })[0].after;
+    assert.equal(main.matched, true);
+    assert.equal(main.ignored[0].line, 4);
+  }
+  assert.match(markdown({ ...review, checks: [{ ...c, searchIn: 'all' }] }), /仍有待移除表述.*4/);
+});
