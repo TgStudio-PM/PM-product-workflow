@@ -1,6 +1,11 @@
 /* Each round carries its own requirement and case definitions. */
 (function () {
   'use strict';
+  const screenshotCheckLabels = new Map([
+    ['sha256', '已核对画面 SHA-256'],
+    ['png', '仅核对 PNG 文件标识'],
+    ['record', '仅核对执行记录'],
+  ]);
   function snapshot(tables, report) {
     const audit =
       typeof module !== 'undefined' && module.exports
@@ -32,6 +37,7 @@
         batch: t.runId || '',
         resultRevision: t.caseRevision || '',
         attachment: t.attachment?.state || '',
+        screenshotCheck: t.attachment?.screenshotCheck,
       };
     });
     return {
@@ -92,6 +98,12 @@
           throw Error('快照执行记录行号无效');
         if (key === 'cases' && row.evidenced !== undefined && typeof row.evidenced !== 'boolean')
           throw Error('快照用例的依据状态无效');
+        if (
+          key === 'cases' &&
+          row.screenshotCheck !== undefined &&
+          (row.attachment !== 'matched' || !screenshotCheckLabels.has(row.screenshotCheck))
+        )
+          throw Error('快照用例的画面核验范围无效');
       }
     }
     return s;
@@ -147,6 +159,8 @@
               else if (x.evidenced === false && y.evidenced === true)
                 changes.push('本轮通过依据符合诊断条件');
             }
+            if (x.screenshotCheck && y.screenshotCheck && x.screenshotCheck !== y.screenshotCheck)
+              changes.push('画面核验范围变化');
             if (
               x.resultRevision !== y.resultRevision ||
               x.evidence !== y.evidence ||
@@ -203,6 +217,9 @@
                   ? '附件 ' +
                     ({ matched: '匹配', failed: '待复核', other: '其他形式' }[r.attachment] ||
                       r.attachment)
+                  : '',
+                r.attachment === 'matched'
+                  ? screenshotCheckLabels.get(r.screenshotCheck) || '快照未记录画面核验范围'
                   : '',
               ]
                 .filter(Boolean)
