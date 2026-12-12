@@ -1149,10 +1149,30 @@ class PackageTests(unittest.TestCase):
     def test_cli_build_and_standalone_verify(self) -> None:
         self.write("contract.md", "fictional")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
-        self.assertEqual(package.main([
-            "--source", str(self.source), "--profile", str(self.profile_path), "--output", str(self.output),
-        ]), 0)
+        with patch.object(package, "verify", wraps=package.verify) as verify:
+            self.assertEqual(package.main([
+                "--source", str(self.source), "--profile", str(self.profile_path), "--output", str(self.output),
+            ]), 0)
+            verify.assert_called_once()
+            self.assertEqual(verify.call_args.args[0].suffix, ".tmp")
         self.assertEqual(package.main(["--verify", str(self.output)]), 0)
+
+    def test_cli_build_reports_the_published_output_when_profile_changes_after_verify(self) -> None:
+        self.write("contract.md", "fictional")
+        self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
+        verify = package.verify
+
+        def verify_then_update_profile(archive_path: Path) -> None:
+            verify(archive_path)
+            data = json.loads(self.profile_path.read_text(encoding="utf-8"))
+            data["output"] = "deliveries/next.zip"
+            self.profile_path.write_text(json.dumps(data), encoding="utf-8")
+
+        with patch.object(package, "verify", side_effect=verify_then_update_profile):
+            self.assertEqual(package.main(["--source", str(self.source), "--profile", str(self.profile_path)]), 0)
+        published = self.root / "deliveries" / "fixture.zip"
+        self.assertEqual(package.main(["--verify", str(published)]), 0)
+        self.assertFalse((published.parent / "next.zip").exists())
 
     def test_profile_output_is_used_when_cli_override_is_omitted(self) -> None:
         self.write("contract.md", "fictional")
