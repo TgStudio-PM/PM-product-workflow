@@ -5,6 +5,7 @@ let sheets = [],
   workbookReading = false,
   workbookEpoch = 0;
 let columnProfile = null;
+let columnRevision = 0;
 const sheetLabels = { requirements: '需求清单', cases: '验收用例', runs: '执行记录' };
 let report = null,
   activeData = null,
@@ -197,6 +198,7 @@ function columnControls() {
       );
       select.value = Object.hasOwn(t.assign, field) ? String(t.assign[field]) : '';
       select.onchange = () => {
+        columnRevision++;
         if (select.value === '') delete t.assign[field];
         else t.assign[field] = Number(select.value);
       };
@@ -206,10 +208,12 @@ function columnControls() {
   }
 }
 el('inspectColumns').onclick = async () => {
-  const epoch = revision;
+  const inputRevision = revision;
+  const request = ++columnRevision;
+  const isCurrent = () => request === columnRevision && inputRevision === revision;
   try {
     const { data } = await inputs();
-    if (epoch !== revision) return;
+    if (!isCurrent()) return;
     const suggested = ColumnMap.suggest(data);
     if (
       columnProfile &&
@@ -222,10 +226,11 @@ el('inspectColumns').onclick = async () => {
     invalidate();
     el('columnStatus').textContent = '已读取表头，请补齐所需列后检查。';
   } catch (error) {
-    el('columnStatus').textContent = error.message;
+    if (isCurrent()) el('columnStatus').textContent = error.message;
   }
 };
 el('resetColumns').onclick = () => {
+  columnRevision++;
   columnProfile = null;
   columnControls();
   invalidate();
@@ -247,19 +252,25 @@ el('exportColumns').onclick = () => {
 };
 el('importColumns').onclick = () => el('columnFile').click();
 el('columnFile').onchange = async () => {
+  const input = el('columnFile');
+  const file = input.files[0];
+  if (!file) return;
+  const request = ++columnRevision;
+  const isCurrent = () => request === columnRevision && input.files[0] === file;
   try {
-    const f = el('columnFile').files[0];
-    if (!f) return;
-    const profile = ColumnMap.validate(JSON.parse((await f.text()).replace(/^\uFEFF/, '')));
+    const text = await file.text();
+    if (!isCurrent()) return;
+    const profile = ColumnMap.validate(JSON.parse(text.replace(/^\uFEFF/, '')));
     if (columnProfile && !confirm('替换当前列配置？')) return;
     columnProfile = profile;
     columnControls();
     invalidate();
     el('columnStatus').textContent = '配置已载入，检查时会核对实际表头和顺序。';
   } catch (error) {
-    el('columnStatus').textContent = '导入失败，原配置已保留。' + error.message;
+    if (isCurrent())
+      el('columnStatus').textContent = '导入失败，原配置已保留。' + error.message;
   } finally {
-    el('columnFile').value = '';
+    if (input.files[0] === file) input.value = '';
   }
 };
 function showRows() {
@@ -479,6 +490,7 @@ el('inputs').onsubmit = async (event) => {
 };
 el('demo').onclick = () => {
   invalidate();
+  columnRevision++;
   el('inputs').reset();
   el('clearEvidence').hidden = true;
   el('clearSnapshot').hidden = true;
