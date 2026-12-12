@@ -670,7 +670,10 @@ def verify(archive_path: Path) -> None:
                 payload[name] = archive.read(name)
                 actual = _sha(payload[name])
                 if actual != digest:
-                    raise PackageError("VERIFY-07 file hash does not match manifest")
+                    raise PackageError(
+                        "VERIFY-07 file hash does not match manifest "
+                        f"(archive_name={json.dumps(name, ensure_ascii=True)})"
+                    )
                 normalized[name] = digest
             expected_sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(normalized.items())).encode("utf-8")
             if archive.read("SHA256SUMS") != expected_sums:
