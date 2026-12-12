@@ -1,0 +1,30 @@
+name: Workflow tools
+on:
+  push:
+    branches: [main]
+    paths: ['tools/**', '.github/workflows/workflow-tools.yml']
+  pull_request:
+    paths: ['tools/**', '.github/workflows/workflow-tools.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tool: [spec-review, acceptance-audit]
+    defaults:
+      run:
+        working-directory: tools/${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - run: node --test
+      - run: npm ci --prefix checks --ignore-scripts
+      - run: node checks/node_modules/playwright-core/cli.js install --with-deps chromium firefox
+      - run: node checks/offline.cjs chromium
+      - run: node checks/offline.cjs firefox
+      - run: node tools/build-offline.cjs "$RUNNER_TEMP/tool.html"
+      - run: node checks/offline.cjs chromium "$RUNNER_TEMP/tool.html"

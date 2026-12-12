@@ -1,0 +1,5 @@
+case_id,version,result,evidence
+C-01,v1.2,passed,演练记录第 2 行
+C-02,v1.2,passed,
+C-03,v1.1,passed,上轮导出记录
+C-04,v1.2,blocked,历史样例尚未准备

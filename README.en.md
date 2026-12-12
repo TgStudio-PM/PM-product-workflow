@@ -23,8 +23,10 @@ You can follow the guide without first installing Skills or filling out every te
 
 ## Choose tools when needed
 
-| Task | Optional Skill |
+| Task | Optional tool or skill |
 | --- | --- |
+| Compare two requirements revisions and record review decisions | [Specification review](tools/spec-review/README.md) |
+| Check requirement coverage and execution evidence for a delivery version | [Acceptance audit](tools/acceptance-audit/README.md) |
 | Review existing screens or implement a scoped UI adjustment | `gov-ui-reviewer` / `gov-ui-refactor` |
 | Check facts, synchronize confirmed changes, or record material errors | `pm-prototype-memory` |
 | Continue unfinished work in a new session | `pm-prototype-handover` |

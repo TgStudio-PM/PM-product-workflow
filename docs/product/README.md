@@ -22,6 +22,8 @@
 
 ## 工作流资源
 
+- 需求复审时，用[条款变更评审](../../tools/spec-review/README.md)对照两版规则。交付时，用[验收数据诊断](../../tools/acceptance-audit/README.md)读取本轮 Excel 或 CSV 并定位缺项。两个工具均可单独打开。
+
 - 根据本轮是否需要事实同步、界面评审/调整、会话接续、开发文档或交付，按 [Skills 使用说明](USING_SKILLS.md)选用对应工具；不要求逐一调用。
 - 可选协作角色：[Tg Studio 执行型 Agent](../../templates/optional/EXECUTOR_ROLE.md)，与既有任务包配合使用。
 - 项目/模块事实模板：`templates/project/`、`templates/module/`。

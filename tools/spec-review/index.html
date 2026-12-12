@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>需求条款变更评审</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>需求条款变更评审</strong><button id="restore">继续已有评审</button
+      ><input id="bundleFile" type="file" hidden accept=".json" />
+    </header>
+    <main>
+      <h1>本版需求改动，需要谁来核对？</h1>
+      <p>对照两份 Markdown 需求稿，逐条查看原文、核对影响并记录决定。所有材料仅在当前页面处理。</p>
+      <details open id="setup">
+        <summary>版本与输入文件</summary>
+        <form id="compare">
+          <div class="versions">
+            <fieldset>
+              <legend>基线</legend>
+              <label>版本名称<input id="beforeLabel" required placeholder="例如 初评版" /></label
+              ><label
+                >读取 Markdown<input
+                  id="beforeFile"
+                  type="file"
+                  accept=".md,.markdown,.txt" /></label
+              ><label>基线原文<textarea id="before" rows="6" required></textarea></label>
+            </fieldset>
+            <fieldset>
+              <legend>本版</legend>
+              <label>版本名称<input id="afterLabel" required placeholder="例如 复审版" /></label
+              ><label
+                >读取 Markdown<input
+                  id="afterFile"
+                  type="file"
+                  accept=".md,.markdown,.txt" /></label
+              ><label>本版原文<textarea id="after" rows="6" required></textarea></label>
+            </fieldset>
+          </div>
+          <details>
+            <summary>自定义核对问题</summary>
+            <label
+              >规则 JSON（留空使用默认规则）<textarea
+                id="rules"
+                rows="4"
+                placeholder='[{"area":"存量数据","keywords":["历史","草稿"],"question":"旧记录如何处理？"}]'
+              ></textarea>
+            </label>
+          </details>
+          <div class="actions">
+            <button>开始对照</button
+            ><button id="demo" type="button" class="secondary">体验印样评审示例</button>
+          </div>
+        </form>
+      </details>
+      <p id="status" role="status" aria-live="polite">首次使用可先体验示例。</p>
+      <section id="work" hidden>
+        <div class="toolbar">
+          <h2 id="count"></h2>
+          <button class="secondary" id="backup">保存评审 JSON</button
+          ><button class="secondary" id="requirements">导出本版需求 CSV</button
+          ><button id="report">导出 Markdown</button>
+        </div>
+        <div class="workspace">
+          <aside>
+            <label>处置状态<select id="filter"></select></label>
+            <div id="list"></div>
+          </aside>
+          <section id="detail" aria-label="条款详情">
+            <h2 id="clause"></h2>
+            <label class="inline"><input id="onlyChanged" type="checkbox" />只看变更行</label>
+            <div id="pair" class="versions"></div>
+            <p id="diffNote"></p>
+            <h3>影响核对</h3>
+            <ul id="impacts"></ul>
+            <form id="resolve">
+              <div class="versions">
+                <label>处置状态<select id="state"></select></label
+                ><label>负责人<input id="owner" placeholder="负责人或角色" /></label>
+              </div>
+              <label>处置依据或下一步<textarea id="note" rows="3"></textarea></label
+              ><button>保存本条处置</button>
+            </form>
+          </section>
+        </div>
+        <details id="guardPanel">
+          <summary>核对已有决定的原文表述</summary>
+          <p>
+            为某条需求指定应保留或应移除的原文片段。结果列出两版实际命中的行，可用于核对已确认的决定。
+          </p>
+          <form id="addGuard">
+            <div class="versions">
+              <label>目标条款<select id="guardScope"></select></label
+              ><label
+                >核对方式<select id="guardExpect">
+                  <option value="present">应保留指定表述</option>
+                  <option value="absent">应移除指定表述</option>
+                </select></label
+              >
+            </div>
+            <label
+              >核对文本范围<select id="guardSearchIn">
+                <option value="requirement">条款正文或规则列</option>
+                <option value="all">完整条款（含示例和依据）</option>
+              </select></label
+            >
+            <label>逐字核对片段<input required id="guardPhrase" /></label
+            ><label
+              >决定依据<input required id="guardBasis" placeholder="例如 复评记录第 2 项" /></label
+            ><button>加入核对清单</button>
+          </form>
+          <div class="actions">
+            <button class="secondary" id="loadGuards">导入核对清单</button
+            ><input hidden type="file" id="guardFile" accept=".json" /><button
+              class="secondary"
+              id="saveGuards"
+            >
+              导出核对清单
+            </button>
+          </div>
+          <div id="guardRows"></div>
+        </details>
+      </section>
+    </main>
+    <script src="review.js"></script>
+    <script src="diff.js"></script>
+    <script src="example.js"></script>
+    <script src="guards-ui.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

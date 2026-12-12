@@ -2,7 +2,7 @@
 
 本文件记录 PM-product-workflow 仓库状态；产品使用者从[产品工作流指南](../docs/product/README.md)开始，无需读取维护状态。使用者项目的模块状态仍使用[模块 CURRENT 模板](../templates/module/CURRENT.md)。
 
-最后更新：2026-12-01
+最后更新：2026-12-12
 
 ## 稳定基线与定位
 
@@ -11,6 +11,8 @@
 - 产品主线是围绕需求变化开发和迭代使用者的桌面 Web 原型，按业务路径验收并同步有来源的事实；事实模板、接续和按需交付提供支撑。
 
 ## 已交付能力与待验收
+
+- 工作流内维护[需求条款评审](../tools/spec-review/README.md)和[验收数据诊断](../tools/acceptance-audit/README.md)，工具分工和旧版本位置见 [ADR 0008](decisions/0008-workflow-tools.md)。
 
 - [原型迭代指南](../docs/product/PROTOTYPE_ITERATION.md)已覆盖同名或多角色入口的复验、单页修改和流程图的适用条件，以及开发反馈的版本对照。UI Skills 与 Profile 覆盖标准列表、分页、操作区稳定性和实际交互检查。[打包指南](../docs/product/PACKAGING.md)补充了来源与成品核对，以及按候选差异确定复验范围。
 
