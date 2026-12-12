@@ -357,14 +357,40 @@ def _resolve_reference(
         raise PackageError(f"ASSET-03 static preview has an unresolved local resource reference ({detail})")
 
 
+_CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\(\r\n|.)", re.DOTALL)
+
+
+def _css_url_value(token: str) -> str:
+    def unescape(match: re.Match[str]) -> str:
+        if match.group(1) is not None:
+            code = int(match.group(1), 16)
+            if not code or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                return "\ufffd"
+            return chr(code)
+        escaped = match.group(2)
+        return "" if escaped in ("\r\n", "\r", "\n", "\f") else escaped
+
+    if token.startswith(("'", '"')):
+        token = token[1:-1]
+    return _CSS_ESCAPE.sub(unescape, token)
+
+
 def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     entry = profile.get("entry")
     if not isinstance(entry, str) or entry not in files or PurePosixPath(entry).suffix.casefold() != ".html":
         raise PackageError("ASSET-06 static-preview entry must be an included HTML file")
     pages = profile.get("pages") or [entry]
     navigation_directories = _parent_directories(files)
-    css_url = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
-    css_import = re.compile(r"@import\s+(?:url\(\s*)?(?:['\"]([^'\"]+)['\"]|([^'\"\s);]+))", re.IGNORECASE)
+    escape = _CSS_ESCAPE.pattern
+    css_string = rf"""(?:"(?:{escape}|[^"\\])*"|'(?:{escape}|[^'\\])*')"""
+    css_url = re.compile(
+        rf"""(?P<import>@import\s+)?url\(\s*(?P<value>{css_string}|(?:{escape}|[^'"()\\\s])+)\s*\)""",
+        re.IGNORECASE | re.DOTALL,
+    )
+    css_import = re.compile(
+        rf"""@import\s+(?!url\()(?P<value>{css_string}|(?:{escape}|[^'"()\\\s;])+)""",
+        re.IGNORECASE | re.DOTALL,
+    )
     css_comment_or_string = re.compile(
         r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(/\*.*?(?:\*/|$))""",
         re.DOTALL,
@@ -382,9 +408,12 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             lambda match: " " if match.group(1) else match.group(), text,
         )
         for match in css_url.finditer(text):
-            _resolve_reference(filename, match.group(2), files)
+            url = _css_url_value(match.group("value"))
+            if match.group("import") and url.lstrip().casefold().startswith("data:"):
+                raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
+            _resolve_reference(filename, url, files)
         for match in css_import.finditer(text):
-            imported = match.group(1) or match.group(2)
+            imported = _css_url_value(match.group("value"))
             if imported.lstrip().casefold().startswith("data:"):
                 raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
             _resolve_reference(filename, imported, files)

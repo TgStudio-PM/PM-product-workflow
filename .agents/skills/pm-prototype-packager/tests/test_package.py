@@ -567,6 +567,24 @@ h1 { --marker: "/* literal */"; background-image: url(marker.svg); }
             package.build(self.source, self.profile_path, candidate)
         self.assertFalse(candidate.exists())
 
+    def test_css_url_keeps_escaped_spaces_parentheses_and_import_names(self) -> None:
+        self.write("index.html", '<link rel="stylesheet" href="theme.css">')
+        self.write("theme.css", r'''
+@import "part\20 notes.css";
+h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
+''')
+        self.write("part notes.css", "h1 { color: navy; }")
+        for name in ("brand mark.svg", "icon(blue).svg"):
+            self.write(name, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "theme.css", "part notes.css", "brand mark.svg", "icon(blue).svg"],
+            ["index.html"], "index.html", pages=["index.html"],
+        )
+        self.build_and_verify()
+        self.write("theme.css", r"h1 { background-image: url(missing\ mark.svg); }")
+        with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing mark.svg"'):
+            package.build(self.source, self.profile_path, self.root / "rejected.zip")
+
     def test_srcset_preserves_commas_in_urls_and_checks_other_candidates(self) -> None:
         gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
         self.write("index.html", f'<img srcset="{gif} 1x, marker,2x.svg 2x">')
