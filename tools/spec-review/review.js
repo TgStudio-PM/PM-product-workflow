@@ -335,6 +335,8 @@
     if (!checks.length) return [];
     const before = parse(bundle.before),
       after = parse(bundle.after);
+    const matchesTableRow = (row, phrase) =>
+      row.includes(phrase) || (cells(row) || []).some((value) => value.includes(phrase));
     function inspect(sections, c) {
       const hits = sections.filter((s) =>
         c.clauseId
@@ -351,7 +353,7 @@
         const row = s.body.split('\n').at(-1);
         if (mainOnly && s.ruleTitle.includes(c.phrase))
           lines.push({ line: s.start, text: s.ruleTitle });
-        else if (row.includes(c.phrase)) {
+        else if (matchesTableRow(row, c.phrase)) {
           if (mainOnly) ignored.push({ line: s.start, text: row, reason: '规则之外的列' });
           else lines.push({ line: s.start, text: row });
         }
@@ -359,9 +361,12 @@
         if (s.key !== '@preamble' && s.title.includes(c.phrase))
           lines.push({ line: s.start, text: s.title });
         for (const [n, text] of s.body.split('\n').entries()) {
-          if (!text.includes(c.phrase)) continue;
           const line = s.bodyStart + n,
             reason = s.bodyExclusions?.[line];
+          const matched = reason === '按编号单列的规则表'
+            ? matchesTableRow(text, c.phrase)
+            : text.includes(c.phrase);
+          if (!matched) continue;
           if (mainOnly && reason) ignored.push({ line, text, reason });
           else lines.push({ line, text });
         }
