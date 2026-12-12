@@ -179,6 +179,7 @@ function activate(next) {
   selected = '';
   unsaved = false;
   for (const k of ['before', 'after', 'beforeLabel', 'afterLabel']) el(k).value = next[k];
+  el('deliveryVersion').value = '';
   el('rules').value = JSON.stringify(next.rules || SpecReview.defaultRules, null, 2);
   for (const side of ['before', 'after']) el(side + 'File').value = '';
   filter = '';
@@ -260,7 +261,7 @@ el('restore').onclick = () => el('bundleFile').click();
 el('requirements').onclick = () => {
   if (!canLeave()) return;
   try {
-    const file = SpecReview.requirementsCSV(bundle);
+    const file = SpecReview.requirementsCSV(bundle, el('deliveryVersion').value);
     download('requirements.csv', file.text, 'text/csv;charset=utf-8');
     status('已导出本版全部 ' + file.count + ' 条带编号需求，包含未变化条款，可用于关联验收用例。');
   } catch (error) {

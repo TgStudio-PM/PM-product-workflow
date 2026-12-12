@@ -35,6 +35,12 @@ async function run(engine) {
     assert.match(await page.locator('#guardRows article').first().innerText(), /L5/);
     const saved = JSON.parse(await download(page, '#backup'));
     assert.equal(saved.decisions.length, 1);
+    await page.getByLabel('CSV 交付版本（选填）').fill('release-2');
+    const { readTable } = require('../../acceptance-audit/audit.js');
+    const requirements = readTable('requirements', await download(page, '#requirements'));
+    assert.ok(requirements.length > 0 && requirements.every((r) => r.version === 'release-2'));
+    const afterExport = JSON.parse(await download(page, '#backup'));
+    assert.equal(afterExport.afterLabel, saved.afterLabel);
     assert.match(await download(page, '#report'), /重新核对旧稿保存/);
     await page.reload();
     await page.locator('#bundleFile').setInputFiles({
@@ -44,6 +50,7 @@ async function run(engine) {
     });
     await page.waitForFunction(() => document.querySelectorAll('#guardRows article').length === 2);
     assert.match(await page.locator('#count').innerText(), /已填写处置 1/);
+    assert.equal(await page.locator('#deliveryVersion').inputValue(), '');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
