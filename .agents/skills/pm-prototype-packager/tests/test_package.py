@@ -466,7 +466,7 @@ class PackageTests(unittest.TestCase):
         self.build_and_verify()
 
     def test_reference_external_and_fragment_targets_are_skipped(self) -> None:
-        self.write("docs/guide.md", """[external][url]\n[section][anchor]\n\n[url]: https://example.invalid/missing.md \"Remote\"\n[anchor]: #section\n""")
+        self.write("docs/guide.md", """[external][url]\n[section][anchor]\n[placeholder](https://[example.invalid]/guide)\n\n[url]: https://example.invalid/missing.md \"Remote\"\n[anchor]: #section\n""")
         self.profile("frontend-source", ["docs"], ["docs/guide.md"], "docs/guide.md")
         self.build_and_verify()
 
@@ -706,6 +706,17 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.profile("static-preview", ["index.html"], ["index.html"], "index.html", pages=["index.html"])
         with self.assertRaisesRegex(package.PackageError, "ASSET-01"):
             package.build(self.source, self.profile_path, self.output)
+
+    def test_malformed_external_runtime_reference_reports_input_file(self) -> None:
+        self.write("index.html", '<img src="https://[example.invalid]/asset.svg">')
+        self.profile("static-preview", ["index.html"], ["index.html"], "index.html", pages=["index.html"])
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            status = package.main(["--source", str(self.source), "--profile", str(self.profile_path)])
+        self.assertEqual(status, 2)
+        self.assertIn('ASSET-01 static preview contains an invalid external runtime reference (referencing_file="index.html")', stderr.getvalue())
+        self.assertNotIn("example.invalid", stderr.getvalue())
+        self.assertFalse((self.root / "deliveries" / "fixture.zip").exists())
 
     def test_rejects_executable_data_uri_contexts_during_build(self) -> None:
         cases = [
