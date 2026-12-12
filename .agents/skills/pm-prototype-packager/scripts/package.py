@@ -396,24 +396,24 @@ def _normalize_markdown_label(label: str) -> str:
 def _strip_markdown_code(text: str) -> str:
     """Blank fenced and inline code so link-like examples are not audited."""
     lines: list[str] = []
-    fence_char: str | None = None
-    fence_length = 0
+    fence: str | None = None
     for line in text.splitlines(keepends=True):
-        match = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
         if match:
-            marker = match.group(1)
-            if fence_char is None:
-                fence_char, fence_length = marker[0], len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_length:
-                fence_char, fence_length = None, 0
-            lines.append("\n" if line.endswith(("\n", "\r")) else "")
-            continue
-        if fence_char is not None:
+            marker, trailing = match.groups()
+            if fence is not None:
+                if marker.startswith(fence) and not trailing.strip():
+                    fence = None
+                lines.append("\n" if line.endswith(("\n", "\r")) else "")
+                continue
+            if marker.startswith("~") or "`" not in trailing:
+                fence = marker
+        if fence is not None:
             lines.append("\n" if line.endswith(("\n", "\r")) else "")
             continue
 
         # Inline code spans are excluded too. Match equal-length backtick runs.
-        line = re.sub(r"(`+)(.*?)\1", lambda match: " " * len(match.group(0)), line)
+        line = re.sub(r"(?<![\\`])(`+)(?!`).*?(?<!`)\1(?!`)", lambda match: " " * len(match.group(0)), line)
         lines.append(line)
     return "".join(lines)
 
