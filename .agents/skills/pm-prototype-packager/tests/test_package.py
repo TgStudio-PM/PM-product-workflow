@@ -386,6 +386,28 @@ class PackageTests(unittest.TestCase):
         self.profile("frontend-source", ["docs"], ["docs/guide.md"], "docs/guide.md")
         self.build_and_verify()
 
+    def test_fence_like_lines_with_info_do_not_expose_examples_or_hide_following_links(self) -> None:
+        for fence in ("````", "~~~~"):
+            with self.subTest(fence=fence):
+                snippet = f"# Handoff\n\n{fence}markdown\n{fence}example\n[example](missing-example.md)\n{fence}\n"
+                self.write("docs/guide.md", snippet + "[recipient](present.md)\n")
+                self.write("docs/present.md", "actual handoff text")
+                self.profile("backend-requirements", ["docs"], ["docs/guide.md"], "docs/guide.md")
+                output = self.root / f"guide-{fence[0]}.zip"
+                package.build(self.source, self.profile_path, output)
+                package.verify(output)
+                self.write("docs/guide.md", snippet + "[recipient](missing.md)\n")
+                rejected = self.root / f"rejected-{fence[0]}.zip"
+                with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:7"):
+                    package.build(self.source, self.profile_path, rejected)
+                self.assertFalse(rejected.exists())
+
+    def test_escaped_backtick_does_not_hide_a_following_relative_link(self) -> None:
+        self.write("docs/guide.md", r"Literal \` [recipient](missing.md) and `example`.")
+        self.profile("backend-requirements", ["docs"], ["docs/guide.md"], "docs/guide.md")
+        with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:1"):
+            package.build(self.source, self.profile_path, self.output)
+
     def test_reference_markdown_links_resolve_with_normalized_labels_and_titles(self) -> None:
         self.write("docs/guide.md", """[setup][  INSTALL   Steps ]\n\n[space path][]\n\n[INSTALL steps]: <setup.md> \"Setup guide\"\n[space path]: <path with spaces.md> 'A title'\n""")
         self.write("docs/setup.md", "setup")
