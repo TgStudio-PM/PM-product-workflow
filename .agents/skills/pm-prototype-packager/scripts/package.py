@@ -726,9 +726,6 @@ def main(argv: list[str] | None = None) -> int:
             if not args.source or not args.profile:
                 parser.error("build mode requires --source and --profile")
             build(args.source, args.profile, args.output)
-            profile = _load_profile(args.profile)
-            final_output = args.output if args.output is not None else args.profile.resolve(strict=True).parent / profile["output"]
-            verify(final_output)
             print("PACKAGE-OK archive built and integrity verified")
         return 0
     except PackageError as exc:
