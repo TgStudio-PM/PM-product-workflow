@@ -12,13 +12,16 @@
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
   }
-  async function checkRow(row, manifest, records, read, version, appliesToReport) {
+  async function checkRow(row, bundle, version, hasMatchingBatch) {
     const ref = reportReference.exec(row.evidence);
     if (!ref) return { state: 'other', detail: '其他形式依据，留给验收人核对' };
     const fail = (detail) => ({ state: 'failed', detail });
-    if (appliesToReport && row.runId && row.runId !== manifest.run_id)
-      return { state: 'pending', detail: '另一个执行批次，待用对应证据包核对' };
-    if (!row.runId || row.runId !== manifest.run_id) return fail('表内批次与所选证据包不符');
+    if (!bundle) {
+      if (hasMatchingBatch && row.runId)
+        return { state: 'pending', detail: '另一个执行批次，待用对应证据包核对' };
+      return fail('表内批次与所选证据包不符');
+    }
+    const { manifest, records, read } = bundle;
     const rows = records.get(ref[1]) || [];
     if (rows.length !== 1) return fail('报告中的记录编号缺失或重复：' + ref[1]);
     const r = rows[0];
@@ -77,7 +80,7 @@
       : '旧包内 ' + shots.size + ' 张画面存在，未提供摘要';
     return { state: 'matched', screenshotCheck: hasHashes ? 'sha256' : 'png', detail, files: [...shots] };
   }
-  async function verify(report, read, source = 'runs.csv') {
+  async function readBundle(read) {
     let manifest;
     try {
       manifest = JSON.parse(decoder.decode(await read('report.json')));
@@ -97,18 +100,31 @@
       if (!records.has(item.id)) records.set(item.id, []);
       records.get(item.id).push(item);
     }
+    return { manifest, records, read };
+  }
+  async function verify(report, input, source = 'runs.csv') {
+    if (report.attachments) throw Error('请从原始三张表重新执行检查');
+    const readers = Array.isArray(input) ? input : [input];
+    const bundles = new Map();
+    for (const read of readers) {
+      const bundle = await readBundle(read);
+      const id = bundle.manifest.run_id;
+      if (bundles.has(id)) throw Error('多个证据目录使用了同一个批次号：' + id);
+      bundles.set(id, bundle);
+    }
+    const runIds = [...bundles.keys()];
     const next = structuredClone(report);
-    if (next.attachments) throw Error('请从原始三张表重新执行检查');
-    const appliesToReport = next.trace.some(
+    const hasMatchingBatch = next.trace.some(
       (row) =>
         row.runLines.length === 1 &&
-        row.runId === manifest.run_id &&
+        bundles.has(row.runId) &&
         reportReference.test(row.evidence)
     );
-    next.attachments = { runId: manifest.run_id, matched: 0, failed: 0, pending: 0, other: 0 };
+    const selection = runIds.length === 1 ? { runId: runIds[0] } : { runIds };
+    next.attachments = { ...selection, matched: 0, failed: 0, pending: 0, other: 0 };
     for (const row of next.trace) {
       if (row.runLines.length !== 1) continue;
-      row.attachment = await checkRow(row, manifest, records, read, report.version, appliesToReport);
+      row.attachment = await checkRow(row, bundles.get(row.runId), report.version, hasMatchingBatch);
       const state = row.attachment.state;
       next.attachments[state]++;
       if (state !== 'failed' && state !== 'pending') continue;

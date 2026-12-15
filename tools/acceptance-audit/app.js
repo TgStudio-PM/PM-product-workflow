@@ -470,13 +470,17 @@ el('inputs').onsubmit = async (event) => {
       const local = new Map(
         chosen.map((file) => [file.webkitRelativePath.split('/').slice(1).join('/'), file])
       );
+      const childReports = [...local.keys()].filter((name) => /^[^/]+\/report\.json$/.test(name));
+      const prefixes = local.has('report.json') || !childReports.length
+        ? ['']
+        : childReports.map((name) => name.slice(0, -'report.json'.length));
       checked = await EvidenceCheck.verify(
         checked,
-        async (name) => {
-          const file = local.get(name);
+        prefixes.map((prefix) => async (name) => {
+          const file = local.get(prefix + name);
           if (!file) throw Error('文件缺失');
           return file.arrayBuffer();
-        },
+        }),
         data.runs?.name || 'runs.csv'
       );
     }

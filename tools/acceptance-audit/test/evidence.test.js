@@ -91,6 +91,31 @@ test('快照保留附件检查导致的通过依据变化', async () => {
   const row = history.compare(baseline, current).entries.find((e) => e.type === 'cases');
   assert.ok(row.changes.includes('本轮通过依据待核对'));
 });
+
+test('同版可按批次同时匹配，批次内同名画面独立读取', async () => {
+  const first = fixture();
+  const second = fixture();
+  second.manifest.run_id = '复核批次';
+  second.record.case_id = 'C2';
+  const secondBytes = Buffer.concat([second.files.get(second.shot), Buffer.from('复核')]);
+  second.files.set(second.shot, secondBytes);
+  second.manifest.screenshotSha256[second.shot] = createHash('sha256').update(secondBytes).digest('hex');
+  first.sources.cases += '\nC2,R1,复核详情,revision-a';
+  first.sources.runs += '\nC2,v2,passed,' + second.record.evidence + ',revision-a,复核批次';
+  const original = audit(first.sources, 'v2');
+  const result = await verify(original, [first.read, second.read]);
+  assert.deepEqual(result.attachments, {
+    runIds: ['演练批次', '复核批次'], matched: 2, failed: 0, pending: 0, other: 0,
+  });
+  assert.equal(result.evidenced, 2);
+  assert.deepEqual(result.issues, []);
+
+  second.files.delete(second.shot);
+  const incomplete = await verify(original, [first.read, second.read]);
+  assert.equal(incomplete.evidenced, 1);
+  assert.deepEqual(incomplete.issues.map((issue) => issue.id), ['C2']);
+  await assert.rejects(verify(original, [first.read, first.read]), /同一个批次号/);
+});
 test('删图、错批、错误结论、同号重复、替换截图和无效路径均在对应表行指出', async () => {
   const mutate = [
     (f) => f.files.clear(),
