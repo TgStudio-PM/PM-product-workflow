@@ -169,6 +169,23 @@ test('旧证据包、其他形式依据和未附截图的记录保留不同核�
   );
 });
 
+test('空执行依据沿用执行表诊断，不计入其他形式依据', async () => {
+  const f = fixture();
+  f.sources.cases += '\nC2,R1,后续复核,\nC3,R1,核对失败,\nC4,R1,人工验收,';
+  f.sources.runs += '\nC2,v2,pending,,,\nC3,v2,failed,,,\nC4,v2,passed,人工验收纪要,,';
+  const result = await verify(audit(f.sources, 'v2'), f.read);
+  assert.equal(result.attachments.matched, 1);
+  assert.equal(result.attachments.other, 1);
+  const [, waiting, failed, manual] = result.trace;
+  assert.equal(waiting.state, '待执行');
+  assert.equal(waiting.attachment, undefined);
+  assert.equal(failed.state, '失败');
+  assert.equal(failed.attachment, undefined);
+  assert.equal(manual.attachment.state, 'other');
+  assert.ok(result.issues.some((issue) => issue.id === 'C3' && issue.rule === '缺执行依据'));
+  assert.match(markdown(result), /其他形式依据 1 条/);
+});
+
 test('执行依据中的最终截图必须与报告画面字段一致', async () => {
   const f = fixture();
   f.record.screenshot = null;
