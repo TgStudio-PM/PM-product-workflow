@@ -572,7 +572,7 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
         if PurePosixPath(name).suffix.casefold() != ".md":
             continue
         try:
-            text = _strip_markdown_code(content.decode("utf-8"))
+            text = _strip_markdown_code(content.decode("utf-8-sig"))
         except UnicodeError:
             raise PackageError(f"MARKDOWN-03 unable to parse UTF-8 Markdown file: {name}") from None
 

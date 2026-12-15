@@ -380,6 +380,21 @@ class PackageTests(unittest.TestCase):
         self.assertIn("omitted_count=2", message)
         self.assertNotIn(str(self.source), message)
 
+    def test_markdown_with_bom_keeps_fence_scope_and_original_file(self) -> None:
+        document = self.source / "handoff.md"
+        notes = "~~~md\n[Example](draft-link.md)\n~~~\n# Handoff\n"
+        document.write_bytes(notes.encode("utf-8-sig"))
+        self.profile("backend-requirements", ["handoff.md"], ["handoff.md"], "handoff.md")
+        self.build_and_verify()
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertEqual(archive.read("handoff.md"), notes.encode("utf-8-sig"))
+
+        document.write_text("~~~md\nExample\n~~~\n[Decision](decision.md)\n", encoding="utf-8-sig")
+        rejected = self.root / "missing-decision.zip"
+        with self.assertRaisesRegex(package.PackageError, r"MARKDOWN-01.*handoff\.md:4"):
+            package.build(self.source, self.profile_path, rejected)
+        self.assertFalse(rejected.exists())
+
     def test_markdown_relative_links_resolve_inside_package(self) -> None:
         self.write("docs/guide.md", """[trial](./ADD%5FTRIAL.md#step)\n\n[external](https://example.invalid/missing.md)\n\n[section](#local)\n\n```md\n[example](missing.md)\n```\n""")
         self.write("docs/ADD_TRIAL.md", "fictional trial")
