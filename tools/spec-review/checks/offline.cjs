@@ -20,6 +20,31 @@ async function run(engine) {
     page.on('dialog', (dialog) => dialog.accept());
     const entry = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'index.html');
     await page.goto(pathToFileURL(entry).href);
+    async function selectMarkdown(side, name, text) {
+      await page.locator('#' + side + 'File').setInputFiles({
+        name,
+        mimeType: 'text/markdown',
+        buffer: Buffer.from(text),
+      });
+      await page.locator('#status').filter({ hasText: '已读入 ' + name }).waitFor();
+    }
+    const compare = page.getByRole('button', { name: '开始对照' });
+    await selectMarkdown('before', 'baseline.md', '## [R1] 原样送审\n先保存。');
+    await selectMarkdown('after', 'first-candidate.md', '## [R1] 原样送审\n先查预览。');
+    await compare.click();
+    await page.locator('#setup > summary').click();
+    await selectMarkdown('after', 'second-candidate.md', '## [R1] 原样送审\n保存后查预览。');
+    await compare.click();
+    const replacement = JSON.parse(await download(page, '#backup'));
+    assert.equal(replacement.afterLabel, 'second-candidate.md');
+    assert.match(replacement.after, /保存后查预览/);
+
+    await page.locator('#setup > summary').click();
+    await page.locator('#afterLabel').fill('签发候选版');
+    await selectMarkdown('after', 'third-candidate.md', '## [R1] 原样送审\n预览后交审。');
+    await compare.click();
+    assert.equal(JSON.parse(await download(page, '#backup')).afterLabel, '签发候选版');
+    await page.locator('#setup > summary').click();
     await page.locator('#demo').click();
     assert.equal(await page.locator('#list button').count(), 3);
     await page.locator('#state').selectOption('需修改');

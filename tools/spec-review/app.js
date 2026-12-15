@@ -4,6 +4,7 @@ let bundle = null,
   changes = [],
   selected = '',
   unsaved = false;
+const fileLabels = new Map();
 const status = (text) => {
   el('status').textContent = text;
 };
@@ -167,7 +168,7 @@ el('filter').onchange = () => {
   filter = el('filter').value;
   render();
 };
-function activate(next) {
+function activate(next, keepFileLabels = false) {
   const nextChanges = SpecReview.validate(next);
   if (
     (unsaved || detailDirty() || guardReview.pending()) &&
@@ -178,6 +179,7 @@ function activate(next) {
   changes = nextChanges;
   selected = '';
   unsaved = false;
+  if (!keepFileLabels) fileLabels.clear();
   for (const k of ['before', 'after', 'beforeLabel', 'afterLabel']) el(k).value = next[k];
   el('deliveryVersion').value = '';
   el('rules').value = JSON.stringify(next.rules || SpecReview.defaultRules, null, 2);
@@ -202,12 +204,14 @@ el('compare').onsubmit = (event) => {
     const rules = el('rules').value.trim()
       ? JSON.parse(el('rules').value)
       : SpecReview.defaultRules;
-    activate(fresh(data, rules));
+    activate(fresh(data, rules), true);
   } catch (e) {
     status(e.message);
   }
 };
 for (const side of ['before', 'after']) {
+  const label = el(side + 'Label');
+  label.addEventListener('input', () => fileLabels.delete(side));
   el(side + 'File').onchange = async () => {
     const input = el(side + 'File'),
       file = input.files[0];
@@ -216,7 +220,10 @@ for (const side of ['before', 'after']) {
       const text = await file.text();
       if (input.files[0] !== file) return;
       el(side).value = text;
-      if (!el(side + 'Label').value.trim()) el(side + 'Label').value = file.name;
+      if (!label.value.trim() || label.value === fileLabels.get(side)) {
+        label.value = file.name;
+        fileLabels.set(side, file.name);
+      }
       status('已读入 ' + file.name + '，点击开始对照后使用新输入。');
     } catch (e) {
       status(e.message);
