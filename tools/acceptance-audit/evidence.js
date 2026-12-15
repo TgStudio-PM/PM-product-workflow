@@ -123,7 +123,7 @@
     const selection = runIds.length === 1 ? { runId: runIds[0] } : { runIds };
     next.attachments = { ...selection, matched: 0, failed: 0, pending: 0, other: 0 };
     for (const row of next.trace) {
-      if (row.runLines.length !== 1) continue;
+      if (row.runLines.length !== 1 || !row.evidence) continue;
       row.attachment = await checkRow(row, bundles.get(row.runId), report.version, hasMatchingBatch);
       const state = row.attachment.state;
       next.attachments[state]++;
