@@ -354,10 +354,11 @@
       else if (b.result === 'passed' && !b.evidence) observation = '本版通过待补证';
       else if (b.result === 'passed' && !evidencedLines.has(b.line))
         observation = '本版通过依据待核对';
-      else if (!a) observation = '仅本版有记录';
       else if (b.result === 'blocked' || b.result === 'pending') observation = '本版待继续执行';
+      else if (b.result === 'failed' && !a) observation = '本版失败待核对';
       else if (b.result === 'failed')
         observation = a.result === 'passed' ? '本版出现失败' : '本版仍需核对失败';
+      else if (!a) observation = '仅本版有记录';
       else observation = a.result === 'passed' ? '两版记录均通过' : '本版复验通过';
       const view = (rows, single) => ({
         result: single?.result || (rows.length ? '多条' : '无记录'),

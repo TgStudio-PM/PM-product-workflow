@@ -48,6 +48,28 @@ test('普通人工表按编号展示，重复结论明确待核对', () => {
 test('同版比较被拒绝', () => {
   assert.throws(() => audit({}, 'v1', 'v1'), /版本相同/);
 });
+test('上轮缺记录时，仍按本轮实际执行结论列出待续验项', () => {
+  const outcomes = [
+    ['existing', 'passed', '两版记录均通过'],
+    ['new-fail', 'failed', '本版失败待核对'],
+    ['new-block', 'blocked', '本版待继续执行'],
+    ['new-pending', 'pending', '本版待继续执行'],
+    ['new-pass', 'passed', '仅本版有记录'],
+  ];
+  const result = audit({
+    requirements: 'requirement_id,title\nR1,核对归档',
+    cases: 'case_id,requirement_id,scenario\n' +
+      outcomes.map(([id]) => id + ',R1,核对归档条目').join('\n'),
+    runs: 'case_id,version,result,evidence\nexisting,v1,passed,旧记录\n' +
+      outcomes.map(([id, state]) => [id, 'v2', state, '本轮记录'].join(',')).join('\n'),
+  }, 'v2', 'v1');
+  assert.equal(result.comparison.baselineRuns, 1);
+  assert.deepEqual(
+    result.comparison.entries.map(({caseId, after, observation}) => [caseId, after.result, observation]),
+    outcomes
+  );
+  assert.match(markdown(result), /new-fail.*本版失败待核对/);
+});
 test('两版执行对照保留原结论，需求版本不适用时提示核对本版依据', () => {
   const r = audit({
     requirements: 'requirement_id,title,version\nR,保存,v1',
