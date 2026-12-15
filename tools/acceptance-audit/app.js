@@ -293,6 +293,8 @@ function showRows() {
         report.attachments.matched +
         ' 条，异常 ' +
         report.attachments.failed +
+        ' 条，其他批次待核对 ' +
+        report.attachments.pending +
         ' 条，其他形式依据 ' +
         report.attachments.other +
         ' 条。'

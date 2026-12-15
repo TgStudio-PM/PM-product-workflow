@@ -44,10 +44,40 @@ function fixture() {
 test('逐条核对批次、版本、业务关联与画面摘要，保留原表', async () => {
   const f = fixture();
   const result = await verify(f.report, f.read);
-  assert.deepEqual(result.attachments, { runId: '演练批次', matched: 1, failed: 0, other: 0 });
+  assert.deepEqual(result.attachments, { runId: '演练批次', matched: 1, failed: 0, pending: 0, other: 0 });
   assert.equal(result.evidenced, 1);
   assert.equal(f.report.attachments, undefined);
   assert.match(markdown(result), /1 张画面 SHA-256 与报告一致/);
+});
+
+test('同版两批证据分开核对，快照保留未提交批次及其原始结论', async () => {
+  const f = fixture();
+  const history = require('../scope-history');
+  f.sources.cases += '\nC2,R1,核对详情,revision-b';
+  f.sources.runs += '\nC2,v2,passed,report.json · T1-C1,revision-b,另一执行批次';
+  const original = audit(f.sources, 'v2', 'v1');
+  const report = await verify(original, f.read);
+  assert.equal(original.evidenced, 2);
+  assert.equal(report.evidenced, 1);
+  assert.equal(report.attachments.failed, 0);
+  assert.equal(report.attachments.pending, 1);
+  assert.deepEqual(
+    report.issues.map((i) => [i.rule, i.line, i.id]),
+    [['其他批次待核对', 3, 'C2']]
+  );
+  assert.equal(report.comparison.entries[1].observation, '本版另批证据待核对');
+  const [, second] = history.validate(history.snapshot(f.sources, report)).cases;
+  assert.equal(second.state, '通过');
+  assert.equal(second.evidenced, false);
+  assert.equal(second.attachment, 'pending');
+  assert.match(markdown(report), /其他批次待核对 1 条/);
+  assert.match(history.side([second], 'cases'), /其他批次待核对/);
+
+  f.files.delete(f.shot);
+  const withBrokenShot = await verify(original, f.read);
+  assert.equal(withBrokenShot.attachments.failed, 1);
+  assert.equal(withBrokenShot.attachments.pending, 1);
+  assert.equal(withBrokenShot.evidenced, 0);
 });
 
 test('快照保留附件检查导致的通过依据变化', async () => {
