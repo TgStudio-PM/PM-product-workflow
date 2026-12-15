@@ -567,6 +567,28 @@ h1 { --marker: "/* literal */"; background-image: url(marker.svg); }
             package.build(self.source, self.profile_path, candidate)
         self.assertFalse(candidate.exists())
 
+    def test_css_text_can_show_resource_syntax_without_loading_it(self) -> None:
+        self.write("index.html", '<link rel="stylesheet" href="theme.css"><h1>Preview</h1>')
+        css = """
+@import "actual.css";
+h1::after { content: "Example: url(sample.svg)"; }
+h1::before { content: 'Example: @import "sample.css"'; }
+h1 { background-image: url("actual.svg"); }
+"""
+        self.write("theme.css", css)
+        self.write("actual.css", "h1 { color: navy; }")
+        self.write("actual.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "theme.css", "actual.css", "actual.svg"],
+            ["index.html"], "index.html",
+        )
+        self.build_and_verify()
+        for name in ["actual.css", "actual.svg"]:
+            with self.subTest(name=name):
+                self.write("theme.css", css.replace(name, "missing-" + name))
+                with self.assertRaisesRegex(package.PackageError, "ASSET-03.*missing-" + name):
+                    package.build(self.source, self.profile_path, self.root / "rejected.zip")
+
     def test_css_url_keeps_escaped_spaces_parentheses_and_import_names(self) -> None:
         self.write("index.html", '<link rel="stylesheet" href="theme.css">')
         self.write("theme.css", r'''

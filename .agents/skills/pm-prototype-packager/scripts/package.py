@@ -415,12 +415,10 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     navigation_directories = _parent_directories(files)
     escape = _CSS_ESCAPE.pattern
     css_string = rf"""(?:"(?:{escape}|[^"\\])*"|'(?:{escape}|[^'\\])*')"""
-    css_url = re.compile(
-        rf"""(?P<import>@import\s+)?url\(\s*(?P<value>{css_string}|(?:{escape}|[^'"()\\\s])+)\s*\)""",
-        re.IGNORECASE | re.DOTALL,
-    )
-    css_import = re.compile(
-        rf"""@import\s+(?!url\()(?P<value>{css_string}|(?:{escape}|[^'"()\\\s;])+)""",
+    css_reference = re.compile(
+        rf"""(?P<url_import>@import\s+)?url\(\s*(?P<url>{css_string}|(?:{escape}|[^'"()\\\s])+)\s*\)"""
+        rf"""|@import\s+(?!url\()(?P<import_path>{css_string}|(?:{escape}|[^'"()\\\s;])+)"""
+        rf"""|{css_string}""",
         re.IGNORECASE | re.DOTALL,
     )
     css_comment_or_string = re.compile(
@@ -439,16 +437,15 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         text = css_comment_or_string.sub(
             lambda match: " " if match.group(1) else match.group(), text,
         )
-        for match in css_url.finditer(text):
-            url = _css_url_value(match.group("value"))
-            if match.group("import") and url.lstrip().casefold().startswith("data:"):
+        for match in css_reference.finditer(text):
+            token = match.group("url") or match.group("import_path")
+            if token is None:
+                continue
+            url = _css_url_value(token)
+            is_import = match.group("url_import") is not None or match.group("import_path") is not None
+            if is_import and url.lstrip().casefold().startswith("data:"):
                 raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
             _resolve_reference(filename, url, files)
-        for match in css_import.finditer(text):
-            imported = _css_url_value(match.group("value"))
-            if imported.lstrip().casefold().startswith("data:"):
-                raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
-            _resolve_reference(filename, imported, files)
 
     def audit_js(text: str) -> None:
         if js_module.search(text):
