@@ -31,7 +31,7 @@
         state: t.state,
         evidenced: t.tableEvidenced === undefined
           ? undefined
-          : t.tableEvidenced && t.attachment?.state !== 'failed',
+          : t.tableEvidenced && !['failed', 'pending'].includes(t.attachment?.state),
         runLines: t.runLines,
         evidence: t.evidence,
         batch: t.runId || '',
@@ -215,7 +215,7 @@
                   : '',
                 r.attachment
                   ? '附件 ' +
-                    ({ matched: '匹配', failed: '待复核', other: '其他形式' }[r.attachment] ||
+                    ({ matched: '匹配', failed: '待复核', pending: '其他批次待核对', other: '其他形式' }[r.attachment] ||
                       r.attachment)
                   : '',
                 r.attachment === 'matched'

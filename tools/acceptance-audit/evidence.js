@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  const reportReference = /^report\.json · (T\d+-C\d+)(?: · |$)/;
   async function digest(bytes) {
     const crypto =
       typeof module !== 'undefined' && module.exports
@@ -11,10 +12,12 @@
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
   }
-  async function checkRow(row, manifest, records, read, version) {
-    const ref = /^report\.json · (T\d+-C\d+)(?: · |$)/.exec(row.evidence);
+  async function checkRow(row, manifest, records, read, version, appliesToReport) {
+    const ref = reportReference.exec(row.evidence);
     if (!ref) return { state: 'other', detail: '其他形式依据，留给验收人核对' };
     const fail = (detail) => ({ state: 'failed', detail });
+    if (appliesToReport && row.runId && row.runId !== manifest.run_id)
+      return { state: 'pending', detail: '另一个执行批次，待用对应证据包核对' };
     if (!row.runId || row.runId !== manifest.run_id) return fail('表内批次与所选证据包不符');
     const rows = records.get(ref[1]) || [];
     if (rows.length !== 1) return fail('报告中的记录编号缺失或重复：' + ref[1]);
@@ -96,14 +99,22 @@
     }
     const next = structuredClone(report);
     if (next.attachments) throw Error('请从原始三张表重新执行检查');
-    next.attachments = { runId: manifest.run_id, matched: 0, failed: 0, other: 0 };
+    const appliesToReport = next.trace.some(
+      (row) =>
+        row.runLines.length === 1 &&
+        row.runId === manifest.run_id &&
+        reportReference.test(row.evidence)
+    );
+    next.attachments = { runId: manifest.run_id, matched: 0, failed: 0, pending: 0, other: 0 };
     for (const row of next.trace) {
       if (row.runLines.length !== 1) continue;
-      row.attachment = await checkRow(row, manifest, records, read, report.version);
-      next.attachments[row.attachment.state]++;
-      if (row.attachment.state !== 'failed') continue;
+      row.attachment = await checkRow(row, manifest, records, read, report.version, appliesToReport);
+      const state = row.attachment.state;
+      next.attachments[state]++;
+      if (state !== 'failed' && state !== 'pending') continue;
+      const pending = state === 'pending';
       next.issues.push({
-        rule: '证据包不匹配',
+        rule: pending ? '其他批次待核对' : '证据包不匹配',
         file: source,
         line: row.runLines[0],
         id: row.caseId,
@@ -113,7 +124,7 @@
       const cmp = next.comparison?.entries.find((c) => c.caseId === row.caseId);
       if (cmp) {
         cmp.recordedObservation = cmp.observation;
-        cmp.observation = '本版证据包待复核';
+        cmp.observation = pending ? '本版另批证据待核对' : '本版证据包待复核';
       }
     }
     return next;
