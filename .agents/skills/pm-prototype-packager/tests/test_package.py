@@ -1374,6 +1374,27 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.assertNotIn("backend-requirements", stderr.getvalue())
         self.assertFalse(self.output.exists())
 
+    def test_cli_rejects_repeated_include_that_would_omit_a_delivery_file(self) -> None:
+        self.write("entry.md", "Review notes")
+        self.write("handoff.md", "Original handoff record")
+        self.profile("backend-requirements", ["entry.md", "handoff.md"], ["entry.md"], "entry.md")
+        initial = self.profile_path.read_text(encoding="utf-8")
+        duplicated = initial.rstrip().removesuffix("}") + ', "include": ["entry.md"]}'
+        self.profile_path.write_text(duplicated, encoding="utf-8")
+        args = ["--source", str(self.source), "--profile", str(self.profile_path), "--output", str(self.output)]
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            self.assertEqual(package.main(args), 2)
+        self.assertIn("PROFILE-13 duplicate JSON field (field=include)", stderr.getvalue())
+        self.assertNotIn("handoff.md", stderr.getvalue())
+        self.assertFalse(self.output.exists())
+
+        self.profile_path.write_text(initial, encoding="utf-8")
+        self.assertEqual(package.main(args), 0)
+        self.assertEqual(package.main(["--verify", str(self.output)]), 0)
+        with zipfile.ZipFile(self.output) as published:
+            self.assertIn("handoff.md", published.namelist())
+
     def test_profile_output_is_used_when_cli_override_is_omitted(self) -> None:
         self.write("contract.md", "fictional")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")

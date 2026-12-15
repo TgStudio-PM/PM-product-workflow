@@ -70,9 +70,23 @@ def _format_path_list(paths: list[str], label: str) -> str:
     return detail + ")"
 
 
+def _unique_profile_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            fields = {
+                "schema_version", "kind", "name", "output", "include",
+                "required", "entry", "pages", "limitations",
+            }
+            detail = f" (field={key})" if key in fields else ""
+            raise PackageError("PROFILE-13 duplicate JSON field" + detail)
+        result[key] = value
+    return result
+
+
 def _load_profile(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_profile_object)
     except json.JSONDecodeError as exc:
         raise PackageError(
             f"PROFILE-03 unable to read profile (JSONDecodeError; line={exc.lineno}; column={exc.colno})"
