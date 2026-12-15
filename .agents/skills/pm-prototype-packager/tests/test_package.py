@@ -701,6 +701,18 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.profile("static-preview", ["index.html", "docs/guide.pdf", "images/poster.png"], ["index.html"], "index.html", pages=["index.html"])
         self.build_and_verify()
 
+    def test_checks_the_first_duplicate_html_attribute_like_the_browser(self) -> None:
+        self.write("index.html", '<img alt="Preview" src="active.svg" src="other.svg">')
+        self.write("other.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", ["index.html", "other.svg"], ["index.html"], "index.html")
+        with self.assertRaisesRegex(package.PackageError, r'ASSET-03.*active\.svg'):
+            package.build(self.source, self.profile_path, self.output)
+        self.assertFalse(self.output.exists())
+
+        self.write("active.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", ["index.html", "active.svg"], ["index.html"], "index.html")
+        self.build_and_verify()
+
     def test_rejects_remote_runtime_resource(self) -> None:
         self.write("index.html", '<script src="https://example.invalid/app.js"></script>')
         self.profile("static-preview", ["index.html"], ["index.html"], "index.html", pages=["index.html"])

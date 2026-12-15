@@ -274,7 +274,10 @@ class _ReferenceParser(html.parser.HTMLParser):
             self.has_executable_data_reference = True
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        values = dict(attrs)
+        values: dict[str, str | None] = {}
+        for name, value in attrs:
+            # HTML parsing in browsers keeps the first duplicate attribute.
+            values.setdefault(name, value)
         tag_name = tag.casefold()
         if values.get("src"):
             self.refs.append(("src", values["src"] or ""))
