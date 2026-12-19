@@ -431,8 +431,12 @@ def _css_url_value(token: str) -> str:
 
 
 def _audit_static(files: dict[str, bytes], profile: dict) -> None:
+    html_suffixes = {".html", ".htm"}
     entry = profile.get("entry")
-    if not isinstance(entry, str) or entry not in files or PurePosixPath(entry).suffix.casefold() != ".html":
+    if (
+        not isinstance(entry, str) or entry not in files
+        or PurePosixPath(entry).suffix.casefold() not in html_suffixes
+    ):
         raise PackageError("ASSET-06 static-preview entry must be an included HTML file")
     pages = profile.get("pages") or [entry]
     navigation_directories = _parent_directories(files)
@@ -482,7 +486,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
 
     for name, content in files.items():
         suffix = PurePosixPath(name).suffix.casefold()
-        if suffix == ".html":
+        if suffix in html_suffixes:
             try:
                 parser = _ReferenceParser()
                 parser.feed(content.decode("utf-8"))
@@ -525,7 +529,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                 raise PackageError("ASSET-09 unable to parse UTF-8 JavaScript references") from None
             audit_js(text)
     for page in pages:
-        if page not in files or PurePosixPath(page).suffix.casefold() != ".html":
+        if page not in files or PurePosixPath(page).suffix.casefold() not in html_suffixes:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
 
 

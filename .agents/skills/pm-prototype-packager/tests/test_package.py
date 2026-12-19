@@ -542,6 +542,20 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(package.PackageError, "MARKDOWN-01.*docs/guide.md:1"):
             package.verify(self.output)
 
+    def test_static_preview_audits_htm_resources_and_accepts_legacy_entry(self) -> None:
+        self.write("index.html", '<iframe src="detail.HTM"></iframe>')
+        self.write("detail.HTM", '<h1>Detail</h1><img src="icon.svg">')
+        self.profile("static-preview", ["index.html", "detail.HTM"], ["index.html"], "index.html")
+        with self.assertRaisesRegex(package.PackageError, r'ASSET-03.*detail\.HTM.*icon\.svg'):
+            package.build(self.source, self.profile_path, self.output)
+
+        self.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "detail.HTM", "icon.svg"], ["detail.HTM"],
+            "detail.HTM", pages=["detail.HTM", "index.html"],
+        )
+        self.build_and_verify()
+
     def test_rejects_missing_static_asset(self) -> None:
         page = "pages/index.html"
         image = "assets/card icon.svg"
