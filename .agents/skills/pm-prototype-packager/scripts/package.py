@@ -561,7 +561,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
 
 
-_MARKDOWN_INLINE_START = re.compile(r"!?\[[^\]\n]*\]\(\s*")
+_MARKDOWN_INLINE_START = re.compile(r"(\\*)\[[^\]\n]*\]\(\s*")
 _MARKDOWN_ANGLE_TARGET = re.compile(r"<([^>\r\n]*)>")
 _MARKDOWN_INLINE_END = re.compile(
     r"""(?:\s+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\)))?\s*\)"""
@@ -570,18 +570,19 @@ _MARKDOWN_REFERENCE_DEFINITION = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))"
     r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^\)\n]*\)))?[ \t]*$"
 )
-_MARKDOWN_REFERENCE_USE = re.compile(r"!?\[([^\]\n]+)\]\[([^\]\n]*)\]")
+_MARKDOWN_REFERENCE_USE = re.compile(r"(\\*)\[([^\]\n]+)\](?:\[([^\]\n]*)\]|(?!\[))")
 
 
 def _normalize_markdown_label(label: str) -> str:
     return " ".join(label.split()).casefold()
 
 
-def _inline_markdown_target(text: str, start: int) -> str | None:
+def _inline_markdown_target(text: str, start: int) -> tuple[str, int] | None:
     if text[start:start + 1] == "<":
         angle = _MARKDOWN_ANGLE_TARGET.match(text, start)
-        if angle and _MARKDOWN_INLINE_END.match(text, angle.end()):
-            return angle.group(1)
+        end = _MARKDOWN_INLINE_END.match(text, angle.end()) if angle else None
+        if angle and end:
+            return angle.group(1), end.end()
         return None
 
     position = start
@@ -603,9 +604,10 @@ def _inline_markdown_target(text: str, start: int) -> str | None:
             depth -= 1
         target.append(char)
         position += 1
-    if not target or depth or not _MARKDOWN_INLINE_END.match(text, position):
+    end = _MARKDOWN_INLINE_END.match(text, position)
+    if depth or not end:
         return None
-    return "".join(target)
+    return "".join(target), end.end()
 
 
 def _strip_markdown_code(text: str) -> str:
@@ -691,12 +693,25 @@ def _audit_markdown(files: dict[str, bytes]) -> None:
             if resolved not in archive_directories and (_expects_directory(decoded) or resolved not in archive_paths):
                 raise PackageError(f"MARKDOWN-01 unresolved relative link in package: {name}:{line}")
 
+        reference_parts: list[str] = []
+        inline_end = 0
         for match in _MARKDOWN_INLINE_START.finditer(body):
-            target = _inline_markdown_target(body, match.end())
-            if target:
-                audit_target(target, match.start())
-        for match in _MARKDOWN_REFERENCE_USE.finditer(body):
-            label = match.group(2) or match.group(1)
+            if len(match.group(1)) % 2 or match.start() < inline_end:
+                continue
+            inline = _inline_markdown_target(body, match.end())
+            if inline is None:
+                continue
+            target, end = inline
+            audit_target(target, match.start())
+            reference_parts.append(body[inline_end:match.start()])
+            # Keep source offsets while excluding inline link labels and titles.
+            reference_parts.append(re.sub(r"[^\r\n]", " ", body[match.start():end]))
+            inline_end = end
+        reference_parts.append(body[inline_end:])
+        for match in _MARKDOWN_REFERENCE_USE.finditer("".join(reference_parts)):
+            if len(match.group(1)) % 2:
+                continue
+            label = match.group(3) or match.group(2)
             target = definitions.get(_normalize_markdown_label(label))
             if target is not None:
                 audit_target(target, match.start())
