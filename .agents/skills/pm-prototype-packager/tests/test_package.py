@@ -1490,6 +1490,22 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.assertEqual(package.main(["--verify", str(published)]), 0)
         self.assertFalse((published.parent / "next.zip").exists())
 
+    def test_independent_verify_lists_missing_metadata_without_changing_zip(self) -> None:
+        with zipfile.ZipFile(self.output, "w") as archive:
+            archive.writestr("README.md", "Original delivery notes")
+            archive.writestr("contract.md", "Review contract")
+        original = self.output.read_bytes()
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            self.assertEqual(package.main(["--verify", str(self.output)]), 2)
+        self.assertIn(
+            'VERIFY-03 archive metadata is incomplete (missing_metadata=["SHA256SUMS", "manifest.json"])',
+            stderr.getvalue(),
+        )
+        self.assertNotIn(str(self.output), stderr.getvalue())
+        self.assertNotIn("contract.md", stderr.getvalue())
+        self.assertEqual(self.output.read_bytes(), original)
+
     def test_cli_accepts_utf8_bom_and_locates_malformed_profile(self) -> None:
         self.write("contract.md", "handoff")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")

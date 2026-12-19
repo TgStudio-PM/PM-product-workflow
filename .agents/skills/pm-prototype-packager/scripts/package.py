@@ -838,8 +838,12 @@ def verify(archive_path: Path) -> None:
             for name in names:
                 _safe_relative(name, "archive")
                 _check_sensitive_filename(PurePosixPath(name))
-            if not {"manifest.json", "SHA256SUMS", "README.md"}.issubset(names):
-                raise PackageError("VERIFY-03 archive metadata is incomplete")
+            missing_metadata = sorted({"manifest.json", "SHA256SUMS", "README.md"}.difference(names))
+            if missing_metadata:
+                raise PackageError(
+                    "VERIFY-03 archive metadata is incomplete "
+                    f"(missing_metadata={json.dumps(missing_metadata)})"
+                )
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
             expected = manifest.get("files") if isinstance(manifest, dict) else None
             if (not isinstance(expected, dict) or "README.md" not in expected
