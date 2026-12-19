@@ -10,7 +10,7 @@ Work from real requirement changes in the user's own prototype project: analyze 
 
 ## Start an iteration
 
-Begin with the [prototype iteration and continuation guide](docs/product/PROTOTYPE_ITERATION.md). Give your Coding Agent the intended change, project entry and relevant paths, requirement source, and current version; mark unknown information as pending. In your own prototype project:
+Begin at the [first iteration entry point](docs/product/README.md#按手头材料开始), with routes for clear requirements, an existing prototype, or a change already in scope. Give your Coding Agent the intended change, project entry and relevant paths, requirement source, and current version. Mark unresolved information as pending.
 
 ```text
 Requirement and impact → Prototype code development/iteration → Business-path review
