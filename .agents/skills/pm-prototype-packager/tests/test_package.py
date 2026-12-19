@@ -475,6 +475,30 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(package.PackageError, "MARKDOWN-02.*docs/guide.md:1"):
             package.build(self.source, self.profile_path, self.output)
 
+    def test_markdown_shortcut_reference_requires_its_attachment(self) -> None:
+        self.write("contract.md", "Read [ APPENDIX ] before signing.\n\n[Appendix]: attachment.md\n")
+        self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
+        with self.assertRaisesRegex(package.PackageError, r"MARKDOWN-01.*contract\.md:1"):
+            package.build(self.source, self.profile_path, self.output)
+
+        self.write("attachment.md", "Confirmation conditions")
+        self.profile(
+            "backend-requirements", ["contract.md", "attachment.md"], ["contract.md"], "contract.md",
+        )
+        self.build_and_verify()
+
+    def test_md_shortcut_skips_inline_link_titles_and_escaped_brackets(self) -> None:
+        self.write("contract.md", r'''
+Use [Appendix](real.md "[Label]") and \[Label].
+Use the empty inline [Label]() or an example code span `[Appendix]`.
+
+[Appendix]: unused-example.md
+[Label]: unused-label.md
+''')
+        self.write("real.md", "Review notes")
+        self.profile("backend-requirements", ["contract.md", "real.md"], ["contract.md"], "contract.md")
+        self.build_and_verify()
+
     def test_ignores_unused_reference_definitions_and_non_links_in_code(self) -> None:
         self.write("docs/guide.md", """An ordinary [bracketed] word.\n\n`[example][code]`\n\n```md\n[other][sample]\n[sample]: missing-in-fence.md\n```\n\n[unused]: absent.md\n[code]: missing-inline-code.md\n""")
         self.profile("frontend-source", ["docs"], ["docs/guide.md"], "docs/guide.md")
