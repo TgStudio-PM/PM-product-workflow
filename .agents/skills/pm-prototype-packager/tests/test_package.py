@@ -923,6 +923,19 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         with self.assertRaisesRegex(package.PackageError, "ASSET-01"):
             package.build(self.source, self.profile_path, self.output)
 
+    def test_static_preview_keeps_embedded_json_as_data(self) -> None:
+        embedded = (
+            '<script type="application/json" id="data">{"help":"Example fetch()"}</script>'
+            '<script type="application/ld+json">{"description":"Example import()"}</script>'
+        )
+        self.write("index.html", embedded + '<script>document.title = "Preview";</script>')
+        self.profile("static-preview", ["index.html"], ["index.html"], "index.html")
+        self.build_and_verify()
+
+        self.write("index.html", embedded + '<script>fetch("details.json");</script>')
+        with self.assertRaisesRegex(package.PackageError, "ASSET-08"):
+            package.build(self.source, self.profile_path, self.root / "network.zip")
+
     def test_static_preview_checks_module_imports_after_a_javascript_bom(self) -> None:
         self.write("index.html", '<h1>Preview</h1><script src="main.js"></script>')
         self.write("prepare.js", 'document.body.classList.add("prepared");')

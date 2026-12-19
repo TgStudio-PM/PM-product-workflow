@@ -308,8 +308,8 @@ class _ReferenceParser(html.parser.HTMLParser):
         if tag_name == "style":
             self._inside_style = True
         if tag_name == "script":
-            self._inside_script = True
             script_type = (values.get("type") or "").split(";", 1)[0].strip().casefold()
+            self._inside_script = script_type not in {"application/json", "application/ld+json"}
             if script_type == "module":
                 self.has_module_script = True
         href = values.get("href")
