@@ -262,8 +262,10 @@ class _ReferenceParser(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.refs: list[tuple[str, str]] = []
+        self.base_href: str | None = None
         self.inline_css: list[str] = []
         self.inline_scripts: list[str] = []
+        self._template_depth = 0
         self._inside_style = False
         self._inside_script = False
         self.has_module_script = False
@@ -279,6 +281,12 @@ class _ReferenceParser(html.parser.HTMLParser):
             # HTML parsing in browsers keeps the first duplicate attribute.
             values.setdefault(name, value)
         tag_name = tag.casefold()
+        if tag_name == "template":
+            self._template_depth += 1
+        if tag_name == "base":
+            if not self._template_depth and self.base_href is None and "href" in values:
+                self.base_href = values["href"] or ""
+            return
         if values.get("src"):
             self.refs.append(("src", values["src"] or ""))
             if tag_name in {"script", "iframe", "embed"}:
@@ -325,6 +333,8 @@ class _ReferenceParser(html.parser.HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag.casefold() == "template" and self._template_depth:
+            self._template_depth -= 1
         if tag.casefold() == "style":
             self._inside_style = False
         if tag.casefold() == "script":
@@ -345,13 +355,7 @@ def _expects_directory(path: str) -> bool:
     return path.rsplit("/", 1)[-1] in ("", ".", "..")
 
 
-def _resolve_reference(
-    base_file: str, reference: str, files: dict[str, bytes], *,
-    navigation_directories: set[str] | None = None,
-) -> None:
-    ref = reference.strip()
-    if not ref or ref.startswith("#") or ref.casefold().startswith("data:"):
-        return
+def _local_url_path(base_file: str, ref: str) -> str:
     try:
         parts = urlsplit(ref)
     except ValueError:
@@ -361,11 +365,11 @@ def _resolve_reference(
         ) from None
     if parts.scheme or parts.netloc or ref.startswith("/") or ref.startswith("\\"):
         raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
-    decoded = unquote(parts.path).replace("\\", "/")
-    if not decoded:
-        return
-    base = PurePosixPath(base_file).parent
-    components = list(base.parts)
+    return unquote(parts.path).replace("\\", "/")
+
+
+def _relative_target(directory: PurePosixPath, decoded: str) -> PurePosixPath:
+    components = list(directory.parts)
     for part in decoded.split("/"):
         if part in ("", "."):
             continue
@@ -375,10 +379,29 @@ def _resolve_reference(
             components.pop()
         else:
             components.append(part)
-    target = PurePosixPath(*components).as_posix()
+    return PurePosixPath(*components)
+
+
+def _resolve_reference(
+    base_file: str, reference: str, files: dict[str, bytes], *,
+    navigation_directories: set[str] | None = None,
+    document_base: tuple[PurePosixPath, bool] | None = None,
+) -> None:
+    ref = reference.strip()
+    if not ref or ref.casefold().startswith("data:"):
+        return
+    decoded = _local_url_path(base_file, ref)
+    base, base_is_directory = document_base or (PurePosixPath(base_file), False)
+    if decoded:
+        directory = base if base_is_directory else base.parent
+        target = _relative_target(directory, decoded).as_posix()
+        expects_directory = _expects_directory(decoded)
+    elif document_base is not None and navigation_directories is not None:
+        target, expects_directory = base.as_posix(), base_is_directory
+    else:
+        return
     if navigation_directories is not None and target in navigation_directories:
         return
-    expects_directory = _expects_directory(decoded)
     if target not in files or expects_directory:
         detail = f"referencing_file={json.dumps(base_file, ensure_ascii=True)}"
         # Decoding may expose a rooted path or drive that was hidden from urlsplit.
@@ -433,7 +456,9 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         re.IGNORECASE,
     )
 
-    def audit_css(text: str, filename: str) -> None:
+    def audit_css(
+        text: str, filename: str, document_base: tuple[PurePosixPath, bool] | None = None,
+    ) -> None:
         text = css_comment_or_string.sub(
             lambda match: " " if match.group(1) else match.group(), text,
         )
@@ -445,7 +470,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             is_import = match.group("url_import") is not None or match.group("import_path") is not None
             if is_import and url.lstrip().casefold().startswith("data:"):
                 raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
-            _resolve_reference(filename, url, files)
+            _resolve_reference(filename, url, files, document_base=document_base)
 
     def audit_js(text: str) -> None:
         if js_module.search(text):
@@ -466,13 +491,23 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                 raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
             if parser.has_module_script:
                 raise PackageError("ASSET-07 static preview contains a module script")
+            document_base = None
+            if parser.base_href:
+                decoded = _local_url_path(name, parser.base_href.strip())
+                if decoded.startswith("/") or re.match(r"^[A-Za-z]:", decoded):
+                    raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
+                if decoded:
+                    document_base = (
+                        _relative_target(PurePosixPath(name).parent, decoded),
+                        _expects_directory(decoded),
+                    )
             for kind, ref in parser.refs:
-                if kind == "navigation":
-                    _resolve_reference(name, ref, files, navigation_directories=navigation_directories)
-                else:
-                    _resolve_reference(name, ref, files)
+                _resolve_reference(
+                    name, ref, files, document_base=document_base,
+                    navigation_directories=navigation_directories if kind == "navigation" else None,
+                )
             for inline_css in parser.inline_css:
-                audit_css(inline_css, name)
+                audit_css(inline_css, name, document_base)
             for inline_script in parser.inline_scripts:
                 audit_js(inline_script)
         elif suffix == ".css":
