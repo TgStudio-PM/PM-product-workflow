@@ -15,6 +15,7 @@
     执行结果: 'result',
     执行依据: 'evidence',
     需求状态: 'source_status',
+    评审处置: 'review_disposition',
     条款原文行: 'source_line',
     路径版本: 'case_revision',
     执行批次: 'run_id',
@@ -90,7 +91,7 @@
         headers[kind].map((name) => [name, cells[names.indexOf(name)].trim()])
       );
       const optionalNames = {
-        requirements: ['version', 'source_status', 'source_line'],
+        requirements: ['version', 'source_status', 'source_line', 'review_disposition'],
         cases: ['case_revision'],
         runs: ['case_revision', 'run_id'],
       };
@@ -143,10 +144,14 @@
     const runs = group(selected, 'case_id');
     const byReq = group(tables.cases, 'requirement_id');
     const confirmed = new Set(['confirmed', '已确认', 'confirmed（已确认）', 'confirmed(已确认)']);
+    const resolvedReview = new Set(['已处理', '接受变更']);
+    const reviewNeedsFollowup = (row) =>
+      Boolean(row.review_disposition) && !resolvedReview.has(row.review_disposition);
     const usableBaseline = (row) =>
       Boolean(row.title) &&
       (row.version === undefined || row.version === version) &&
-      (!row.source_status || confirmed.has(row.source_status.toLowerCase()));
+      (!row.source_status || confirmed.has(row.source_status.toLowerCase())) &&
+      !reviewNeedsFollowup(row);
     let covered = 0,
       evidenced = 0;
     const evidencedLines = new Set();
@@ -179,6 +184,14 @@
           row,
           row.requirement_id,
           '来源状态为「' + row.source_status + '」，请负责人确认本轮验收范围。'
+        );
+      if (reviewNeedsFollowup(row))
+        flag(
+          '本轮评审待处理',
+          'requirements',
+          row,
+          row.requirement_id,
+          '本轮评审处置为「' + row.review_disposition + '」，请核对对应条款后再签收。'
         );
       if (req.get(row.requirement_id)?.length !== 1 || !row.title) continue;
       const linked = (byReq.get(row.requirement_id) || []).filter(
@@ -298,6 +311,7 @@
     for (const item of trace) {
       const r = reqLine.get(item.requirementLine);
       if (r?.source_status) item.sourceStatus = r.source_status;
+      if (r?.review_disposition) item.reviewDisposition = r.review_disposition;
       if (r?.version !== undefined) item.requirementVersion = r.version;
       if (r?.source_line) item.sourceLine = r.source_line;
       if (item.runLines.length === 1) {
@@ -439,6 +453,7 @@
               t.requirementId,
               t.requirementTitle,
               t.sourceStatus,
+              t.reviewDisposition ? '本轮评审 ' + t.reviewDisposition : '',
               t.requirementVersion,
               t.sourceLine ? '原文行 ' + t.sourceLine : '',
             ]

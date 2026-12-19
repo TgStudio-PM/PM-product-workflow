@@ -317,6 +317,7 @@ function showTrace() {
           t.requirementId,
           t.requirementTitle,
           t.sourceStatus,
+          t.reviewDisposition ? '本轮评审 ' + t.reviewDisposition : '',
           t.requirementVersion,
           t.requirementLine ? '行 ' + t.requirementLine : '无唯一需求行',
           t.sourceLine ? '条款原文行 ' + t.sourceLine : '',

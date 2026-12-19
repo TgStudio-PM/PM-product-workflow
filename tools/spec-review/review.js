@@ -553,19 +553,24 @@
       if (/^\s*[=+@-]/.test(text)) text = "'" + text;
       return '"' + text.replaceAll('"', '""') + '"';
     };
-    const rows = [
-      ['requirement_id', 'title', 'source_line', 'version', 'source_status'],
-      ...sections.map((s) => [
+    const dispositions = new Map(bundle.decisions.map(({ key, state }) => [key, state]));
+    const includeDisposition = sections.some((section) => dispositions.has(section.key));
+    const header = ['requirement_id', 'title', 'source_line', 'version', 'source_status'];
+    if (includeDisposition) header.push('review_disposition');
+    const rows = sections.map((s) => {
+      const row = [
         s.key.slice(3),
         s.ruleTitle ?? s.title,
         s.start,
         version,
         s.ruleStatus || '',
-      ]),
-    ];
+      ];
+      if (includeDisposition) row.push(dispositions.get(s.key) || '');
+      return row;
+    });
     return {
       count: sections.length,
-      text: '\uFEFF' + rows.map((row) => row.map(fields).join(',')).join('\r\n') + '\r\n',
+      text: '\uFEFF' + [header, ...rows].map((row) => row.map(fields).join(',')).join('\r\n') + '\r\n',
     };
   }
   const api = {
