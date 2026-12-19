@@ -475,6 +475,16 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(package.PackageError, "MARKDOWN-02.*docs/guide.md:1"):
             package.build(self.source, self.profile_path, self.output)
 
+    def test_markdown_standalone_comments_keep_draft_links_out_of_the_audit(self) -> None:
+        notes = "# Handoff\n\n<!-- old [draft](removed.md) -->\n<!--\n~~~\n[older](retired.md)\n-->\n"
+        self.write("contract.md", notes)
+        self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")
+        self.build_and_verify()
+
+        self.write("contract.md", notes + "\nOpen [current](current.md).\n")
+        with self.assertRaisesRegex(package.PackageError, r"MARKDOWN-01.*contract\.md:9"):
+            package.build(self.source, self.profile_path, self.root / "missing-current.zip")
+
     def test_markdown_shortcut_reference_requires_its_attachment(self) -> None:
         self.write("contract.md", "Read [ APPENDIX ] before signing.\n\n[Appendix]: attachment.md\n")
         self.profile("backend-requirements", ["contract.md"], ["contract.md"], "contract.md")

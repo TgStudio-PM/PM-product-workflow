@@ -614,10 +614,15 @@ def _inline_markdown_target(text: str, start: int) -> tuple[str, int] | None:
 
 
 def _strip_markdown_code(text: str) -> str:
-    """Blank fenced and inline code so link-like examples are not audited."""
+    """Blank code and standalone comments while retaining source line numbers."""
     lines: list[str] = []
     fence: str | None = None
+    comment = False
     for line in text.splitlines(keepends=True):
+        if comment or (fence is None and re.match(r"^ {0,3}<!--", line)):
+            comment = "-->" not in line
+            lines.append("\n" if line.endswith(("\n", "\r")) else "")
+            continue
         match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
         if match:
             marker, trailing = match.groups()
