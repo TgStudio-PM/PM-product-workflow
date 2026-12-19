@@ -473,6 +473,8 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             _resolve_reference(filename, url, files, document_base=document_base)
 
     def audit_js(text: str) -> None:
+        # ECMAScript treats the UTF-8 BOM character as whitespace.
+        text = text.replace("\ufeff", " ")
         if js_module.search(text):
             raise PackageError("ASSET-07 static preview contains JavaScript module loading")
         if js_network.search(text):
