@@ -923,6 +923,28 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         with self.assertRaisesRegex(package.PackageError, "ASSET-01"):
             package.build(self.source, self.profile_path, self.output)
 
+    def test_static_preview_checks_module_imports_after_a_javascript_bom(self) -> None:
+        self.write("index.html", '<h1>Preview</h1><script src="main.js"></script>')
+        self.write("prepare.js", 'document.body.classList.add("prepared");')
+        self.write("main.js", '\ufeffimport "./prepare.js";')
+        self.profile(
+            "static-preview", ["index.html", "main.js", "prepare.js"], ["index.html"], "index.html",
+        )
+        with self.assertRaisesRegex(package.PackageError, "ASSET-07"):
+            package.build(self.source, self.profile_path, self.output)
+        self.assertFalse(self.output.exists())
+
+        self.write("index.html", '<script>\ufeffimport "./prepare.js";</script>')
+        with self.assertRaisesRegex(package.PackageError, "ASSET-07"):
+            package.build(self.source, self.profile_path, self.output)
+
+        self.write("index.html", '<h1>Preview</h1><script src="main.js"></script>')
+        script = '\ufeffdocument.querySelector("h1").textContent = "Loaded";'
+        self.write("main.js", script)
+        self.build_and_verify()
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertEqual(archive.read("main.js"), script.encode("utf-8"))
+
     def test_rejects_module_script_and_javascript_imports(self) -> None:
         cases = [
             ('<script type="module" src="app.js"></script>', "window.fixture = true;", "ASSET-07"),
