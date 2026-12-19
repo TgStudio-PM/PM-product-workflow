@@ -618,6 +618,23 @@ h1 { background-image: url("actual.svg"); }
                 with self.assertRaisesRegex(package.PackageError, "ASSET-03.*missing-" + name):
                     package.build(self.source, self.profile_path, self.root / "rejected.zip")
 
+    def test_static_preview_checks_quoted_image_set_options(self) -> None:
+        self.write("index.html", '<link rel="stylesheet" href="theme.css">')
+        self.write("theme.css", r'''
+h1::after { content: "image-set('sample.svg' 1x)"; }
+h1 { background-image: image-set("card\ 1x.svg" type("image/svg+xml") 1x, url(card-2x.svg) 2x); }
+''')
+        self.write("card-2x.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile("static-preview", ["index.html", "theme.css", "card-2x.svg"], ["index.html"], "index.html")
+        with self.assertRaisesRegex(package.PackageError, r"ASSET-03.*card 1x\.svg"):
+            package.build(self.source, self.profile_path, self.output)
+        self.write("card 1x.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.profile(
+            "static-preview", ["index.html", "theme.css", "card 1x.svg", "card-2x.svg"],
+            ["index.html"], "index.html",
+        )
+        self.build_and_verify()
+
     def test_css_url_keeps_escaped_spaces_parentheses_and_import_names(self) -> None:
         self.write("index.html", '<link rel="stylesheet" href="theme.css">')
         self.write("theme.css", r'''

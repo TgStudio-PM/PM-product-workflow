@@ -445,9 +445,11 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     css_reference = re.compile(
         rf"""(?P<url_import>@import\s+)?url\(\s*(?P<url>{css_string}|(?:{escape}|[^'"()\\\s])+)\s*\)"""
         rf"""|@import\s+(?!url\()(?P<import_path>{css_string}|(?:{escape}|[^'"()\\\s;])+)"""
+        r"""|(?P<image_set>(?<![\w-])(?:-webkit-)?image-set\()"""
         rf"""|{css_string}""",
         re.IGNORECASE | re.DOTALL,
     )
+    css_image_option_token = re.compile(rf"{css_string}|{escape}|\s+|.", re.DOTALL)
     css_comment_or_string = re.compile(
         r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(/\*.*?(?:\*/|$))""",
         re.DOTALL,
@@ -460,6 +462,28 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         re.IGNORECASE,
     )
 
+    def image_set_paths(text: str, start: int) -> list[str]:
+        paths: list[str] = []
+        depth = 0
+        at_option_start = True
+        for match in css_image_option_token.finditer(text, start):
+            token = match.group()
+            if token.isspace():
+                continue
+            if token == ")":
+                if depth == 0:
+                    return paths
+                depth -= 1
+            elif token == "(":
+                depth += 1
+            elif depth == 0 and token == ",":
+                at_option_start = True
+                continue
+            elif depth == 0 and at_option_start and len(token) > 1 and token[0] in "'\"":
+                paths.append(_css_url_value(token))
+            at_option_start = False
+        return []
+
     def audit_css(
         text: str, filename: str, document_base: tuple[PurePosixPath, bool] | None = None,
     ) -> None:
@@ -467,6 +491,10 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             lambda match: " " if match.group(1) else match.group(), text,
         )
         for match in css_reference.finditer(text):
+            if match.group("image_set"):
+                for path in image_set_paths(text, match.end()):
+                    _resolve_reference(filename, path, files, document_base=document_base)
+                continue
             token = match.group("url") or match.group("import_path")
             if token is None:
                 continue
