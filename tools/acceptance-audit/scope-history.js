@@ -16,6 +16,7 @@
       id: r.requirement_id,
       title: r.title,
       status: r.source_status || '',
+      ...(r.review_disposition ? { reviewDisposition: r.review_disposition } : {}),
       sourceVersion: r.version ?? null,
       sourceLine: r.source_line || '',
       line: r.line,
@@ -91,6 +92,12 @@
         )
           throw Error('快照需求来源版本无效');
         if (
+          key === 'requirements' &&
+          row.reviewDisposition !== undefined &&
+          typeof row.reviewDisposition !== 'string'
+        )
+          throw Error('快照需求评审处置无效');
+        if (
           key === 'cases' &&
           (!Array.isArray(row.runLines) ||
             row.runLines.some((n) => !Number.isSafeInteger(n) || n < 1))
@@ -140,6 +147,8 @@
             changes.push(type === 'requirements' ? '需求标题变化' : '场景说明变化');
           if (type === 'requirements') {
             if (x.status !== y.status) changes.push('需求状态变化');
+            if ((x.reviewDisposition || '') !== (y.reviewDisposition || ''))
+              changes.push('本轮评审处置变化');
             const mismatch = (r, version) =>
               r.sourceVersion !== null && r.sourceVersion !== version;
             if (
@@ -194,6 +203,7 @@
             ? [
                 r.title,
                 r.status,
+                r.reviewDisposition ? '本轮评审 ' + r.reviewDisposition : '',
                 '需求表行 ' + r.line,
                 r.sourceVersion !== null ? '来源版本 ' + (r.sourceVersion || '（空）') : '',
                 r.sourceLine ? '条款原文行 ' + r.sourceLine : '',
