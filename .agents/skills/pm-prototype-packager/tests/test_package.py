@@ -738,6 +738,42 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.profile("static-preview", ["index.html", "docs/guide.pdf", "images/poster.png"], ["index.html"], "index.html", pages=["index.html"])
         self.build_and_verify()
 
+    def test_static_preview_follows_relative_html_base_for_pages_and_assets(self) -> None:
+        self.write("index.html", """
+<template><base href="inactive/"></template>
+<base href="./parts/"><base href="unused/">
+<link rel="stylesheet" href="styles/theme.css">
+<style>body { background-image: url(icon.svg); }</style>
+<a href="detail.html">Open</a><img src="icon.svg">
+""")
+        self.write("parts/styles/theme.css", "html { background-image: url('../icon.svg'); }")
+        self.write("parts/icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        self.write("parts/detail.html", "<h1>Detail</h1>")
+        include = ["index.html", "parts/styles/theme.css", "parts/icon.svg", "parts/detail.html"]
+        self.profile("static-preview", include, ["index.html"], "index.html")
+        self.build_and_verify()
+
+        self.profile("static-preview", include[:-1], ["index.html"], "index.html")
+        with self.assertRaisesRegex(package.PackageError, r"ASSET-03.*parts/detail\.html"):
+            package.build(self.source, self.profile_path, self.root / "missing-detail.zip")
+
+    def test_navigation_with_a_file_base_checks_the_target_even_for_fragments(self) -> None:
+        self.write("index.html", '<base href="parts/detail.html"><a href="#facts">Open</a>')
+        self.profile("static-preview", ["index.html"], ["index.html"], "index.html")
+        with self.assertRaisesRegex(package.PackageError, r"ASSET-03.*parts/detail\.html"):
+            package.build(self.source, self.profile_path, self.output)
+        self.write("parts/detail.html", '<h1 id="facts">Detail</h1>')
+        self.profile("static-preview", ["index.html", "parts/detail.html"], ["index.html"], "index.html")
+        self.build_and_verify()
+
+    def test_static_preview_requires_a_local_base_url(self) -> None:
+        self.profile("static-preview", ["index.html"], ["index.html"], "index.html")
+        for value in ["https://example.invalid/parts/", "/parts/", "../parts/"]:
+            with self.subTest(value=value):
+                self.write("index.html", f'<base href="{value}"><img src="icon.svg">')
+                with self.assertRaisesRegex(package.PackageError, r"ASSET-0[12]"):
+                    package.build(self.source, self.profile_path, self.output)
+
     def test_checks_the_first_duplicate_html_attribute_like_the_browser(self) -> None:
         self.write("index.html", '<img alt="Preview" src="active.svg" src="other.svg">')
         self.write("other.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
