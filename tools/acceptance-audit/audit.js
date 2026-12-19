@@ -84,7 +84,8 @@
     const names = head?.cells.map(canonicalName) || [];
     const missing = headers[kind].filter((name) => !names.includes(name));
     if (missing.length) throw Error('缺少列 ' + missing.join(', '));
-    if (new Set(names).size !== names.length) throw Error('列名重复');
+    const named = names.filter(Boolean);
+    if (new Set(named).size !== named.length) throw Error('列名重复');
     return rows.map(({ line, cells }) => {
       if (cells.length !== names.length) throw Error('第 ' + line + ' 行的列数与表头不一致');
       const record = Object.fromEntries(
