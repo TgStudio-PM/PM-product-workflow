@@ -454,7 +454,10 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(/\*.*?(?:\*/|$))""",
         re.DOTALL,
     )
-    js_module = re.compile(r"(?m)^\s*import\s+(?!\()|\bimport\s*\(|\bexport\s+[^;\n]*\sfrom\s*['\"]")
+    js_module = re.compile(
+        r"(?m)^\s*import\s+(?!\()|\bimport\s*\(|\bexport\s+[^;\n]*\sfrom\s*['\"]"
+        r"|^\s*export(?:\s*[{*]|\s+(?:default|const|let|var|class|function|async)\b)"
+    )
     js_network = re.compile(
         r"\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\s*\(|\bEventSource\s*\(|"
         r"\bsendBeacon\s*\(|\bimportScripts\s*\(|\baxios(?:\s*\.\s*\w+)?\s*\(|\b(?:\$|jQuery)\.ajax\s*\(|"

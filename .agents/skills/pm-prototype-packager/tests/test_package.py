@@ -1018,6 +1018,9 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
             ('<script type="module" src="app.js"></script>', "window.fixture = true;", "ASSET-07"),
             ('<script src="app.js"></script>', "import './feature.js';", "ASSET-07"),
             ('<script src="app.js"></script>', "import('./feature.js');", "ASSET-07"),
+            ('<script src="app.js"></script>', 'export const title = "Preview";', "ASSET-07"),
+            ('<script src="app.js"></script>', 'export default function show() {}', "ASSET-07"),
+            ('<script src="app.js"></script>', 'const title = "Preview";\nexport{title};', "ASSET-07"),
         ]
         for html, script, expected in cases:
             with self.subTest(html=html, script=script):
@@ -1029,6 +1032,12 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                     package.build(self.source, self.profile_path, self.output)
                 for rel in ("index.html", "app.js", "feature.js"):
                     (self.source / rel).unlink()
+
+    def test_static_preview_allows_module_syntax_in_help_text(self) -> None:
+        self.write("index.html", '<script src="app.js"></script>')
+        self.write("app.js", 'document.title = "Example: export const title";')
+        self.profile("static-preview", ["index.html", "app.js"], ["index.html"], "index.html")
+        self.build_and_verify()
 
     def test_rejects_common_javascript_network_apis(self) -> None:
         for api in ("fetch('/data')", "new XMLHttpRequest()", "new WebSocket('ws://example.invalid')", "axios.get('/data')"):
