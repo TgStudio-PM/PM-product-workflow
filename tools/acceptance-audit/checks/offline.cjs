@@ -54,8 +54,12 @@ async function run(engine) {
     await page.locator('#inputMode').selectOption('csv');
     const csv = {
       requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
-      cases: await fs.readFile(path.join(root, 'examples', 'cases.csv'), 'utf8'),
-      runs: 'case_id,version,result,evidence\nC-03,v1.1,passed,上轮导出记录\nC-03,v1.2,passed,上轮导出记录',
+      cases: 'case_id,requirement_id,scenario,case_revision\n' +
+        'C-01,R-01,填写归还期限后提交,\nC-02,R-01,留空归还期限再提交,\n' +
+        'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,',
+      runs: 'case_id,version,result,evidence,case_revision\n' +
+        'C-03,v1.1,passed,上轮导出记录,export-path\n' +
+        'C-03,v1.2,passed,上轮导出记录,export-path',
     };
     for (const [key, value] of Object.entries(csv)) {
       await page.locator('#' + key).setInputFiles({
@@ -77,12 +81,17 @@ async function run(engine) {
     if ((await scope.getAttribute('open')) === null) await scope.locator('summary').click();
     const changed = page.locator('#scopeRows tr').filter({ hasText: '用例 C-03' });
     assert.match(await changed.innerText(), /本轮通过依据待核对/);
+    const pending = page.locator('#scopeRows tr').filter({ hasText: '用例 C-02' });
+    assert.match(await pending.innerText(), /本轮待续验[\s\S]*未执行/);
     const comparison = page.locator('#comparePanel');
     if ((await comparison.getAttribute('open')) === null)
       await comparison.locator('summary').click();
-    assert.match(await page.locator('#compareRows tr').filter({ hasText: 'C-03' }).innerText(),
-      /本版通过依据待核对/);
-    assert.match(await download(page, '#save'), /C-03.*本轮通过依据待核对/);
+    const compared = await page.locator('#compareRows tr').filter({ hasText: 'C-03' }).innerText();
+    assert.match(compared, /本版通过依据待核对/);
+    assert.match(compared, /执行路径 export-path[\s\S]*当前用例路径 export-path/);
+    const handoff = await download(page, '#save');
+    assert.match(handoff, /C-03.*本轮通过依据待核对/);
+    assert.match(handoff, /C-02.*本轮待续验/);
     const { suggest } = require('../column-map');
     const fresh = suggest(csv);
     const outdated = structuredClone(fresh);

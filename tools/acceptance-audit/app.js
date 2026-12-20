@@ -357,6 +357,7 @@ function showComparison() {
       v.lines.length ? '行 ' + v.lines.join('、') : '',
       v.evidence,
       v.runId ? '批次 ' + v.runId : '',
+      v.revision ? '执行路径 ' + v.revision : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -368,7 +369,7 @@ function showComparison() {
         description(c.before),
         description(c.after),
         c.observation,
-        c.match,
+        c.caseRevision ? c.match + ' · 当前用例路径 ' + c.caseRevision : c.match,
       ])
         tr.insertCell().textContent = text;
       return tr;
@@ -382,15 +383,24 @@ el('compareFilter').onchange = () => {
 function showScope() {
   const cmp = report.scopeChanges;
   const entries =
-    el('scopeFilter').value === 'all' ? cmp.entries : cmp.entries.filter((e) => e.changes.length);
+    el('scopeFilter').value === 'all'
+      ? cmp.entries
+      : cmp.entries.filter((e) => e.changes.length || e.carryForward);
   el('scopeNote').textContent =
-    cmp.beforeVersion + ' → ' + cmp.afterVersion + '，' + cmp.changed + ' 个编号有变化或待核对。';
+    cmp.beforeVersion +
+    ' → ' +
+    cmp.afterVersion +
+    '，' +
+    cmp.changed +
+    ' 个编号有变化或待核对，另有 ' +
+    cmp.carriedForward +
+    ' 个状态未变但仍待续验或补证的用例。';
   el('scopeRows').replaceChildren(
     ...slicePage('scope', entries).map((e) => {
       const tr = document.createElement('tr');
       for (const value of [
         (e.type === 'cases' ? '用例' : '需求') + ' ' + (e.id || '（空）'),
-        e.changes.join('、') || '记录一致',
+        e.changes.join('、') || e.carryForward || '记录一致',
         ScopeHistory.side(e.before, e.type),
         ScopeHistory.side(e.after, e.type),
       ])

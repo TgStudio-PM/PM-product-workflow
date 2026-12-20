@@ -58,6 +58,23 @@ test('重排表格不产生差异，重复编号不匹配，不使用行号替�
   assert.deepEqual(duplicate.changes, ['编号待核对']);
   assert.equal(duplicate.after.length, 2);
 });
+test('状态未变的未完成用例继续出现在交接清单，已验通过的用例无需重复', () => {
+  const makeRound = (version) => {
+    const data = tables(version);
+    data.cases += '\nC3,02,检查缺失依据,\nC4,02,继续处理阻塞,\nC5,02,未执行路径,';
+    data.runs += `\nC3,${version},passed,,,\nC4,${version},blocked,等待接入,,`;
+    return snap(data, version);
+  };
+  const result = History.compare(makeRound('A'), makeRound('B'));
+  assert.equal(result.changed, 0);
+  assert.equal(result.carriedForward, 4);
+  const handoff = History.markdown(result);
+  assert.match(handoff, /C2.*本轮待续验.*候选实测/);
+  assert.match(handoff, /C3.*本轮通过依据待核对/);
+  assert.match(handoff, /C4.*本轮待续验.*等待接入/);
+  assert.match(handoff, /C5.*本轮待续验.*未执行/);
+  assert.doesNotMatch(handoff, /\| C1 \|/);
+});
 test('错误的文件类型、负行号及伪造结构拒绝，原始数据不变', () => {
   const a = snap(tables(), 'A'),
     orig = JSON.stringify(a);

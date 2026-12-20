@@ -33,10 +33,14 @@ test('两版相同路径的通过和失败按实际记录对照', () => {
   assert.match(markdown(r), /旧证据/);
 });
 test('同号不同路径不推断回归，本版实际运行不匹配不计入有依据的通过', () => {
-  const r = inspect('hash2', 'hash1', '失败', 'hash1', '通过');
+  const r = inspect('new-path', 'old-run-path', '失败', 'current-run-path', '通过');
   assert.equal(r.evidenced, 0);
   assert.ok(r.issues.some((i) => i.rule === '执行路径版本不符'));
   assert.equal(r.comparison.entries[0].observation, '路径版本不同或缺失');
+  assert.match(
+    markdown(r),
+    /执行路径 old-run-path.*执行路径 current-run-path.*路径版本不同或缺失.*当前用例路径 new-path/
+  );
 });
 test('普通人工表按编号展示，重复结论明确待核对', () => {
   const plain = inspect('', '', '通过', '', '失败');
