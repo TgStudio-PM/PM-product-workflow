@@ -52,6 +52,7 @@ async function run(engine) {
     const second = JSON.parse(await download(page, '#saveSnapshot'));
     assert.equal(second.cases.find((c) => c.id === 'C-03').state, '通过');
     assert.equal(second.cases.find((c) => c.id === 'C-01').state, '未执行');
+    assert.match(second.sources.runs, /sample-acceptance\.xlsx \/ .+/);
     await page.locator('#inputMode').selectOption('csv');
     const csv = {
       requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
@@ -80,6 +81,7 @@ async function run(engine) {
     await page.getByRole('button', { name: '检查文件' }).click();
     const scope = page.locator('#scopePanel');
     await page.locator('#scopeNote').filter({ hasText: 'v1.1 → v1.2' }).waitFor({ state: 'attached' });
+    assert.match(await page.locator('#scopeNote').textContent(), /上轮源表.*sample-acceptance\.xlsx.*本轮源表.*runs\.csv/);
     if ((await scope.getAttribute('open')) === null) await scope.locator('summary').click();
     const changed = page.locator('#scopeRows tr').filter({ hasText: '用例 C-03' });
     assert.match(await changed.innerText(), /本轮通过依据待核对/);
@@ -94,6 +96,8 @@ async function run(engine) {
     const handoff = await download(page, '#save');
     assert.match(handoff, /C-03.*本轮通过依据待核对/);
     assert.match(handoff, /C-02.*本轮待续验/);
+    assert.match(handoff, /上轮源表.*sample-acceptance\.xlsx/);
+    assert.match(handoff, /本轮源表.*runs\.csv/);
     const trace = page.locator('#traceSearch');
     const tracePanel = trace.locator('xpath=ancestor::details');
     if ((await tracePanel.getAttribute('open')) === null) await tracePanel.locator('summary').click();

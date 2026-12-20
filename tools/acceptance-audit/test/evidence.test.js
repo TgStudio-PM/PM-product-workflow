@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { audit, markdown } = require('../audit');
+const { audit, markdown, readCSV } = require('../audit');
 const { verify } = require('../evidence');
 function fixture() {
   const shot = 'screenshots/T1-C1.png';
@@ -106,9 +106,13 @@ test('接续时未选证据包，快照和报告明确区分表内核对与已�
 test('快照保留附件检查导致的通过依据变化', async () => {
   const history = require('../scope-history');
   const f = fixture();
-  const baseline = history.snapshot(f.sources, await verify(f.report, f.read));
+  f.sources.runs = { name: '接收版.xlsx / 执行记录', rows: readCSV(f.sources.runs) };
+  const report = audit(f.sources, 'v2');
+  const baseline = history.snapshot(f.sources, await verify(report, f.read));
   f.files.delete(f.shot);
-  const current = history.snapshot(f.sources, await verify(f.report, f.read));
+  const invalid = await verify(report, f.read);
+  assert.equal(invalid.issues[0].file, '接收版.xlsx / 执行记录');
+  const current = history.snapshot(f.sources, invalid);
   assert.equal(baseline.cases[0].evidenced, true);
   assert.equal(current.cases[0].evidenced, false);
   const row = history.compare(baseline, current).entries.find((e) => e.type === 'cases');
