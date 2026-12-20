@@ -380,27 +380,30 @@ def _expects_directory(path: str) -> bool:
     return path.rsplit("/", 1)[-1] in ("", ".", "..")
 
 
+def _asset_error(message: str, filename: str) -> PackageError:
+    return PackageError(f"{message} (referencing_file={json.dumps(filename, ensure_ascii=True)})")
+
+
 def _local_url_path(base_file: str, ref: str) -> str:
     try:
         parts = urlsplit(ref)
     except ValueError:
-        raise PackageError(
-            "ASSET-01 static preview contains an invalid external runtime reference "
-            f"(referencing_file={json.dumps(base_file, ensure_ascii=True)})"
+        raise _asset_error(
+            "ASSET-01 static preview contains an invalid external runtime reference", base_file,
         ) from None
     if parts.scheme or parts.netloc or ref.startswith("/") or ref.startswith("\\"):
-        raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
+        raise _asset_error("ASSET-01 static preview contains a remote or absolute runtime reference", base_file)
     return unquote(parts.path).replace("\\", "/")
 
 
-def _relative_target(directory: PurePosixPath, decoded: str) -> PurePosixPath:
+def _relative_target(directory: PurePosixPath, decoded: str, filename: str) -> PurePosixPath:
     components = list(directory.parts)
     for part in decoded.split("/"):
         if part in ("", "."):
             continue
         if part == "..":
             if not components:
-                raise PackageError("ASSET-02 static preview reference escapes bundle root")
+                raise _asset_error("ASSET-02 static preview reference escapes bundle root", filename)
             components.pop()
         else:
             components.append(part)
@@ -419,7 +422,7 @@ def _resolve_reference(
     base, base_is_directory = document_base or (PurePosixPath(base_file), False)
     if decoded:
         directory = base if base_is_directory else base.parent
-        target = _relative_target(directory, decoded).as_posix()
+        target = _relative_target(directory, decoded, base_file).as_posix()
         expects_directory = _expects_directory(decoded)
     elif document_base is not None and navigation_directories is not None:
         target, expects_directory = base.as_posix(), base_is_directory
@@ -457,11 +460,10 @@ def _css_url_value(token: str) -> str:
 
 def _audit_static(files: dict[str, bytes], profile: dict) -> None:
     entry = profile.get("entry")
-    if (
-        not isinstance(entry, str) or entry not in files
-        or PurePosixPath(entry).suffix.casefold() not in HTML_SUFFIXES
-    ):
+    if not isinstance(entry, str) or entry not in files:
         raise PackageError("ASSET-06 static-preview entry must be an included HTML file")
+    if PurePosixPath(entry).suffix.casefold() not in HTML_SUFFIXES:
+        raise _asset_error("ASSET-06 static-preview entry must be an included HTML file", entry)
     pages = profile.get("pages") or [entry]
     navigation_directories = _parent_directories(files)
     escape = _CSS_ESCAPE.pattern
@@ -528,16 +530,16 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             url = _css_url_value(token)
             is_import = match.group("url_import") is not None or match.group("import_path") is not None
             if is_import and url.lstrip().casefold().startswith("data:"):
-                raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
+                raise _asset_error("ASSET-10 static preview contains an executable or importable data URI", filename)
             _resolve_reference(filename, url, files, document_base=document_base)
 
-    def audit_js(text: str) -> None:
+    def audit_js(text: str, filename: str) -> None:
         # ECMAScript treats the UTF-8 BOM character as whitespace.
         text = text.replace("\ufeff", " ")
         if js_module.search(text):
-            raise PackageError("ASSET-07 static preview contains JavaScript module loading")
+            raise _asset_error("ASSET-07 static preview contains JavaScript module loading", filename)
         if js_network.search(text):
-            raise PackageError("ASSET-08 static preview contains a common network API reference")
+            raise _asset_error("ASSET-08 static preview contains a common network API reference", filename)
 
     for name, content in files.items():
         suffix = PurePosixPath(name).suffix.casefold()
@@ -547,19 +549,19 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                 parser.feed(content.decode("utf-8"))
                 parser.close()
             except (UnicodeError, ValueError):
-                raise PackageError("ASSET-04 unable to parse UTF-8 HTML resource references") from None
+                raise _asset_error("ASSET-04 unable to parse UTF-8 HTML resource references", name) from None
             if parser.has_executable_data_reference:
-                raise PackageError("ASSET-10 static preview contains an executable or importable data URI")
+                raise _asset_error("ASSET-10 static preview contains an executable or importable data URI", name)
             if parser.has_module_script:
-                raise PackageError("ASSET-07 static preview contains a module script")
+                raise _asset_error("ASSET-07 static preview contains a module script", name)
             document_base = None
             if parser.base_href:
                 decoded = _local_url_path(name, parser.base_href.strip())
                 if decoded.startswith("/") or re.match(r"^[A-Za-z]:", decoded):
-                    raise PackageError("ASSET-01 static preview contains a remote or absolute runtime reference")
+                    raise _asset_error("ASSET-01 static preview contains a remote or absolute runtime reference", name)
                 if decoded:
                     document_base = (
-                        _relative_target(PurePosixPath(name).parent, decoded),
+                        _relative_target(PurePosixPath(name).parent, decoded, name),
                         _expects_directory(decoded),
                     )
             for kind, ref in parser.refs:
@@ -570,22 +572,24 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             for inline_css in parser.inline_css:
                 audit_css(inline_css, name, document_base)
             for inline_script in parser.inline_scripts:
-                audit_js(inline_script)
+                audit_js(inline_script, name)
         elif suffix == ".css":
             try:
                 text = content.decode("utf-8")
             except UnicodeError:
-                raise PackageError("ASSET-05 unable to parse UTF-8 CSS resource references") from None
+                raise _asset_error("ASSET-05 unable to parse UTF-8 CSS resource references", name) from None
             audit_css(text, name)
         elif suffix in SCRIPT_SUFFIXES:
             try:
                 text = content.decode("utf-8")
             except UnicodeError:
-                raise PackageError("ASSET-09 unable to parse UTF-8 JavaScript references") from None
-            audit_js(text)
+                raise _asset_error("ASSET-09 unable to parse UTF-8 JavaScript references", name) from None
+            audit_js(text, name)
     for page in pages:
-        if page not in files or PurePosixPath(page).suffix.casefold() not in HTML_SUFFIXES:
+        if page not in files:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
+        if PurePosixPath(page).suffix.casefold() not in HTML_SUFFIXES:
+            raise _asset_error("ASSET-06 each static-preview page must be an included HTML file", page)
 
 
 _MARKDOWN_INLINE_START = re.compile(r"(\\*)\[[^\]\n]*\]\(\s*")

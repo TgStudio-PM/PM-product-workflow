@@ -910,6 +910,52 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         self.assertNotIn("example.invalid", stderr.getvalue())
         self.assertFalse((self.root / "deliveries" / "fixture.zip").exists())
 
+    def test_static_failure_names_the_member_without_echoing_its_contents(self) -> None:
+        entry = "index.html"
+        page = "pages/详情 预览.html"
+        script = "assets/交互.js"
+        style = "assets/主题.css"
+        safe = {
+            entry: b"<h1>Home</h1>",
+            page: '<script src="../assets/交互.js"></script>'.encode("utf-8"),
+            script: b"window.fixture = true;",
+            style: b"body { color: black; }",
+        }
+        self.profile("static-preview", list(safe), [entry], entry, pages=[entry, page])
+        source_cases = [
+            ("ASSET-01", style, b'body { background: url("https://example.invalid/private-marker"); }'),
+            ("ASSET-02", page, b'<base href="../../private-marker/"><h1>Detail</h1>'),
+            ("ASSET-04", page, b"\xff"),
+            ("ASSET-05", style, b"\xff"),
+            ("ASSET-07", script, b"export const private_marker = true;"),
+            ("ASSET-07", page, b'<script type="module">window.private_marker = true;</script>'),
+            ("ASSET-08", script, b'fetch("private-marker");'),
+            ("ASSET-08", page, b'<script>fetch("private-marker");</script>'),
+            ("ASSET-09", script, b"\xff"),
+            ("ASSET-10", style, b'@import "data:text/css,private-marker";'),
+        ]
+        for code, target, data in source_cases:
+            with self.subTest(code=code, target=target):
+                for name, original in safe.items():
+                    path = self.source / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data if name == target else original)
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    status = package.main([
+                        "--source", str(self.source), "--profile", str(self.profile_path),
+                        "--output", str(self.output),
+                    ])
+                self.assertEqual(status, 2)
+                diagnostic = stderr.getvalue()
+                self.assertTrue(diagnostic.startswith(code + " "))
+                self.assertIn(f"referencing_file={json.dumps(target, ensure_ascii=True)}", diagnostic)
+                self.assertNotIn("private-marker", diagnostic)
+                self.assertNotIn("private_marker", diagnostic)
+                self.assertNotIn("example.invalid", diagnostic)
+                self.assertNotIn(str(self.root), diagnostic)
+                self.assertFalse(self.output.exists())
+
     def test_rejects_executable_data_uri_contexts_during_build(self) -> None:
         cases = [
             ("script", '<script src="data:text/javascript,fetch(1)"></script>', None),
@@ -966,7 +1012,7 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                 archive.writestr(name, data)
             archive.writestr("manifest.json", manifest_bytes)
             archive.writestr("SHA256SUMS", sums)
-        with self.assertRaisesRegex(package.PackageError, "ASSET-10"):
+        with self.assertRaisesRegex(package.PackageError, 'ASSET-10.*referencing_file="index.html"'):
             package.verify(forged)
 
     def test_verify_reaudits_missing_object_data_and_video_poster_in_resigned_archive(self) -> None:
