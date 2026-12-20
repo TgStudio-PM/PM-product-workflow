@@ -39,7 +39,7 @@ test('评审导出的空规则保留原文行和执行结论，等待补充需�
       afterLabel: '复审',
       before: '# 校样规则',
       after: rule.replace('%s', description),
-      decisions: [],
+      decisions: [{ key: 'id:R1', state: '接受变更', owner: '评审人', note: '按本版规则复验' }],
     };
     const r = audit({
       requirements: requirementsCSV(bundle, 'v2').text,

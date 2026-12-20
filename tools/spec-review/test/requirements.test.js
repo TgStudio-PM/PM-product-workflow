@@ -9,9 +9,10 @@ test('整个本版的稳定编号被导出，保持 BOM、转义和原文行号'
   const r = requirementsCSV(bundle);
   assert.equal(r.count, 2);
   assert.equal(r.text.charCodeAt(0), 0xfeff);
-  assert.doesNotMatch(r.text, /review_disposition/);
-  assert.ok(r.text.includes('"R1","未变化","2","v2"'));
-  assert.ok(r.text.includes('"R2","含有,逗号与""引号""","3","v2"'));
+  assert.match(r.text, /review_disposition/);
+  assert.ok(r.text.includes('"R1","未变化","2","v2","",""'));
+  assert.ok(r.text.includes('"R2","含有,逗号与""引号""","3","v2","","待核对"'));
+  assert.doesNotMatch(requirementsCSV({ ...bundle, after: before }).text, /review_disposition/);
 });
 
 test('本轮待处理的规则可追溯至验收及接续快照', () => {
@@ -28,7 +29,7 @@ test('本轮待处理的规则可追溯至验收及接续快照', () => {
       ...bundle,
       before: rule,
       after: rule.replace('保存后查看回执', '保存并重开回执'),
-      decisions: [{ key: 'id:BR-01', state, owner: '评审人', note: '核对实际回执' }],
+      decisions: state ? [{ key: 'id:BR-01', state, owner: '评审人', note: '核对实际回执' }] : [],
     };
     const data = {
       requirements: requirementsCSV(review, 'delivery-2').text,
@@ -38,11 +39,12 @@ test('本轮待处理的规则可追溯至验收及接续快照', () => {
     const result = audit(data, 'delivery-2');
     return { data, result, snapshot: history.validate(history.snapshot(data, result)) };
   }
-  for (const state of ['需修改', '待核对']) {
+  for (const state of [undefined, '需修改', '待核对']) {
     const { data, result } = inspect(state);
+    const disposition = state || '待核对';
     const [changed, unchanged] = readTable('requirements', data.requirements);
     assert.equal(changed.source_status, '已确认');
-    assert.equal(changed.review_disposition, state);
+    assert.equal(changed.review_disposition, disposition);
     assert.equal(unchanged.review_disposition, '');
     assert.equal(result.evidenced, 1);
     assert.equal(result.trace[0].state, '通过');
@@ -50,7 +52,7 @@ test('本轮待处理的规则可追溯至验收及接续快照', () => {
     assert.deepEqual(result.issues.map(({ rule, id, line }) => [rule, id, line]), [
       ['本轮评审待处理', 'BR-01', 2],
     ]);
-    assert.match(markdown(result), new RegExp('已确认.*本轮评审 ' + state));
+    assert.match(markdown(result), new RegExp('已确认.*本轮评审 ' + disposition));
   }
   const before = inspect('需修改');
   const after = inspect('接受变更');
