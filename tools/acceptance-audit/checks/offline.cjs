@@ -57,9 +57,9 @@ async function run(engine) {
       cases: 'case_id,requirement_id,scenario,case_revision\n' +
         'C-01,R-01,填写归还期限后提交,\nC-02,R-01,留空归还期限再提交,\n' +
         'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,',
-      runs: 'case_id,version,result,evidence,case_revision\n' +
-        'C-03,v1.1,passed,上轮导出记录,export-path\n' +
-        'C-03,v1.2,passed,上轮导出记录,export-path',
+      runs: 'case_id,version,result,evidence,case_revision,run_id\n' +
+        'C-03,v1.1,passed,上轮导出记录,export-path,\n' +
+        'C-03,v1.2,passed,report.json · T1-C1,export-path,export-review-batch',
     };
     for (const [key, value] of Object.entries(csv)) {
       await page.locator('#' + key).setInputFiles({
@@ -92,6 +92,12 @@ async function run(engine) {
     const handoff = await download(page, '#save');
     assert.match(handoff, /C-03.*本轮通过依据待核对/);
     assert.match(handoff, /C-02.*本轮待续验/);
+    const trace = page.locator('#traceSearch');
+    const tracePanel = trace.locator('xpath=ancestor::details');
+    if ((await tracePanel.getAttribute('open')) === null) await tracePanel.locator('summary').click();
+    await trace.fill('export-review-batch');
+    assert.equal(await page.locator('#traceRows tr').count(), 1);
+    assert.match(await page.locator('#traceRows').innerText(), /C-03[\s\S]*未核对证据包/);
     const { suggest } = require('../column-map');
     const fresh = suggest(csv);
     const outdated = structuredClone(fresh);

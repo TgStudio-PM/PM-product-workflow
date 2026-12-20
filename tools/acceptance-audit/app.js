@@ -303,9 +303,15 @@ function showRows() {
 function showTrace() {
   const query = el('traceSearch').value.trim().toLowerCase();
   const matches = report.trace.filter((t) =>
-    [t.requirementId, t.requirementTitle, t.caseId, t.scenario, t.evidence, t.state].some((value) =>
-      value.toLowerCase().includes(query)
-    )
+    [
+      t.requirementId,
+      t.requirementTitle,
+      t.caseId,
+      t.scenario,
+      t.evidence,
+      t.state,
+      t.runId || '',
+    ].some((value) => value.toLowerCase().includes(query))
   );
   el('traceCount').textContent =
     '匹配 ' + matches.length + ' 条。行号分别对应需求表、用例表和执行表。';
@@ -368,7 +374,7 @@ function showComparison() {
         c.caseId + ' · ' + c.scenario,
         description(c.before),
         description(c.after),
-        c.observation,
+        [c.observation, c.recordedObservation].filter(Boolean).join(' · '),
         c.caseRevision ? c.match + ' · 当前用例路径 ' + c.caseRevision : c.match,
       ])
         tr.insertCell().textContent = text;
