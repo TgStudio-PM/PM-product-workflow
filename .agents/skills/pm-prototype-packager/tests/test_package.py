@@ -741,6 +741,40 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                 with self.assertRaisesRegex(package.PackageError, 'ASSET-03.*missing_target="missing.svg"'):
                     package.build(self.source, self.profile_path, self.root / "rejected.zip")
 
+    def test_static_preview_checks_local_html_form_targets_using_document_base(self) -> None:
+        self.write("index.html", """
+<base href="views/">
+<form action="receipt.html">
+  <button>Receipt</button>
+  <button formaction="review%2EHTM?tab=notes">Review</button>
+  <input type="submit" formaction="copy.html" value="Copy">
+  <button type="button" formaction="unused.html">Open dialog</button>
+  <button formmethod="dialog" formaction="unused.html">Close dialog</button>
+</form>
+<dialog><form method="dialog" action="unused.html">
+  <button formaction="unused.html">Close</button>
+</form></dialog>
+<form action="#ready"></form>
+""")
+        for page in ("receipt.html", "review.HTM", "copy.html"):
+            self.write(f"views/{page}", "<h1>Prototype result</h1>")
+        self.profile("static-preview", ["index.html", "views"], ["index.html"], "index.html")
+        self.build_and_verify()
+        for element in (
+            '<form action="missing.html"><button>Receipt</button></form>',
+            '<form action="receipt.html"><button formaction="missing.html">Review</button></form>',
+            '<form action="receipt.html"><input type="submit" formaction="missing.html"></form>',
+        ):
+            with self.subTest(element=element):
+                self.write("index.html", '<base href="views/">' + element)
+                rejected = self.root / "rejected.zip"
+                with self.assertRaisesRegex(
+                    package.PackageError,
+                    'ASSET-03.*referencing_file="index.html", missing_target="views/missing.html"',
+                ):
+                    package.build(self.source, self.profile_path, rejected)
+                self.assertFalse(rejected.exists())
+
     def test_static_resource_path_cannot_end_in_a_directory_delimiter(self) -> None:
         self.write("index.html", '<img src="marker.svg" alt="Marker">')
         self.write("marker.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
