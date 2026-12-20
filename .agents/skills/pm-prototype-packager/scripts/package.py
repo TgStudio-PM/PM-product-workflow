@@ -46,6 +46,10 @@ class PackageError(Exception):
     """Expected input or package validation failure."""
 
 
+class _UnresolvedLocalReference(PackageError):
+    """An unresolved resource that can be reported with other missing resources."""
+
+
 def _safe_relative(value: object, label: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         raise PackageError(f"PROFILE-01 {label}: expected a non-empty relative POSIX path")
@@ -437,7 +441,9 @@ def _resolve_reference(
             detail += f", missing_target={json.dumps(target, ensure_ascii=True)}"
         if expects_directory:
             detail += ", expects_directory=true"
-        raise PackageError(f"ASSET-03 static preview has an unresolved local resource reference ({detail})")
+        raise _UnresolvedLocalReference(
+            f"ASSET-03 static preview has an unresolved local resource reference ({detail})"
+        )
 
 
 _CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\(\r\n|.)", re.DOTALL)
@@ -466,6 +472,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         raise _asset_error("ASSET-06 static-preview entry must be an included HTML file", entry)
     pages = profile.get("pages") or [entry]
     navigation_directories = _parent_directories(files)
+    missing_references: dict[str, None] = {}
     escape = _CSS_ESCAPE.pattern
     css_string = rf"""(?:"(?:{escape}|[^"\\])*"|'(?:{escape}|[^'\\])*')"""
     css_reference = re.compile(
@@ -490,6 +497,19 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         r"\b(?:SharedWorker|Worker)\s*\(|\bserviceWorker\b",
         re.IGNORECASE,
     )
+
+    def audit_reference(
+        filename: str, reference: str, *,
+        document_base: tuple[PurePosixPath, bool] | None = None,
+        navigation: bool = False,
+    ) -> None:
+        try:
+            _resolve_reference(
+                filename, reference, files, document_base=document_base,
+                navigation_directories=navigation_directories if navigation else None,
+            )
+        except _UnresolvedLocalReference as exc:
+            missing_references.setdefault(str(exc), None)
 
     def image_set_paths(text: str, start: int) -> list[str]:
         paths: list[str] = []
@@ -522,7 +542,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
         for match in css_reference.finditer(text):
             if match.group("image_set"):
                 for path in image_set_paths(text, match.end()):
-                    _resolve_reference(filename, path, files, document_base=document_base)
+                    audit_reference(filename, path, document_base=document_base)
                 continue
             token = match.group("url") or match.group("import_path")
             if token is None:
@@ -531,7 +551,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             is_import = match.group("url_import") is not None or match.group("import_path") is not None
             if is_import and url.lstrip().casefold().startswith("data:"):
                 raise _asset_error("ASSET-10 static preview contains an executable or importable data URI", filename)
-            _resolve_reference(filename, url, files, document_base=document_base)
+            audit_reference(filename, url, document_base=document_base)
 
     def audit_js(text: str, filename: str) -> None:
         # ECMAScript treats the UTF-8 BOM character as whitespace.
@@ -565,10 +585,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                         _expects_directory(decoded),
                     )
             for kind, ref in parser.refs:
-                _resolve_reference(
-                    name, ref, files, document_base=document_base,
-                    navigation_directories=navigation_directories if kind == "navigation" else None,
-                )
+                audit_reference(name, ref, document_base=document_base, navigation=kind == "navigation")
             for inline_css in parser.inline_css:
                 audit_css(inline_css, name, document_base)
             for inline_script in parser.inline_scripts:
@@ -590,6 +607,12 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
         if PurePosixPath(page).suffix.casefold() not in HTML_SUFFIXES:
             raise _asset_error("ASSET-06 each static-preview page must be an included HTML file", page)
+    if missing_references:
+        messages = list(missing_references)[:20]
+        omitted = len(missing_references) - len(messages)
+        if omitted:
+            messages.append(f"ASSET-03 additional unresolved references (omitted_count={omitted})")
+        raise PackageError("\n".join(messages))
 
 
 _MARKDOWN_INLINE_START = re.compile(r"(\\*)\[[^\]\n]*\]\(\s*")

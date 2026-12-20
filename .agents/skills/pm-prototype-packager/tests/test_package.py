@@ -809,6 +809,34 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                     '(referencing_file="pages/index.html")',
                 )
 
+    def test_build_reports_distinct_missing_references_before_writing_a_zip(self) -> None:
+        index = '<a href="pages/detail.html">Detail</a><img src="logo.svg"><img src="logo.svg">'
+        self.write("index.html", index)
+        self.write("pages/detail.html", '<link rel="stylesheet" href="../theme.css"><script src="detail.js"></script>')
+        self.write("theme.css", 'main { background: url(texture.svg); }')
+        files = ["index.html", "pages/detail.html", "theme.css"]
+        self.profile("static-preview", files, ["index.html"], "index.html", pages=files[:2])
+
+        with self.assertRaises(package.PackageError) as caught:
+            package.build(self.source, self.profile_path, self.output)
+        diagnostic = str(caught.exception)
+        self.assertEqual(diagnostic.count("ASSET-03"), 3)
+        self.assertEqual(diagnostic.count('missing_target="logo.svg"'), 1)
+        self.assertIn('referencing_file="pages/detail.html", missing_target="pages/detail.js"', diagnostic)
+        self.assertIn('referencing_file="theme.css", missing_target="texture.svg"', diagnostic)
+        self.assertFalse(self.output.exists())
+
+        self.write("index.html", index + "".join(f'<img src="icon-{i}.svg">' for i in range(22)))
+        with self.assertRaises(package.PackageError) as capped:
+            package.build(self.source, self.profile_path, self.output)
+        self.assertEqual(str(capped.exception).count("missing_target="), 20)
+        self.assertIn("omitted_count=5", str(capped.exception))
+
+        self.write("index.html", index + '<script src="https://example.invalid/app.js"></script>')
+        with self.assertRaisesRegex(package.PackageError, 'ASSET-01.*referencing_file="index.html"'):
+            package.build(self.source, self.profile_path, self.output)
+        self.assertFalse(self.output.exists())
+
     def test_rejects_missing_object_data_and_video_poster(self) -> None:
         cases = [
             ('<object data="missing.pdf"></object>', "object data"),
@@ -1379,7 +1407,7 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
         forged = self.root / "resigned.zip"
         with zipfile.ZipFile(self.output) as original:
             payload = {name: original.read(name) for name in original.namelist() if name not in {"manifest.json", "SHA256SUMS"}}
-        payload["index.html"] = b'<script src="missing.js"></script>'
+        payload["index.html"] = b'<script src="missing.js"></script><img src="missing.svg">'
         manifest = {
             "schema_version": 1,
             "kind": "static-preview",
@@ -1396,10 +1424,11 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
                 archive.writestr(name, data)
             archive.writestr("manifest.json", manifest_bytes)
             archive.writestr("SHA256SUMS", sums)
-        with self.assertRaisesRegex(
-            package.PackageError, 'ASSET-03.*referencing_file="index.html", missing_target="missing.js"'
-        ):
+        with self.assertRaises(package.PackageError) as caught:
             package.verify(forged)
+        self.assertEqual(str(caught.exception).count("ASSET-03"), 2)
+        self.assertIn('referencing_file="index.html", missing_target="missing.js"', str(caught.exception))
+        self.assertIn('referencing_file="index.html", missing_target="missing.svg"', str(caught.exception))
 
     def test_verify_rejects_manifest_entry_missing_from_generic_package(self) -> None:
         self.write("contract.md", "fictional")
