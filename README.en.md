@@ -1,6 +1,6 @@
 # PM-product-workflow
 
-[简体中文](README.md) | [English](README.en.md)
+[简体中文](./README.md) | **English**
 
 **A desktop web prototype development and continuous-iteration workflow for government and complex enterprise product managers, Coding Agents, and developers.**
 
