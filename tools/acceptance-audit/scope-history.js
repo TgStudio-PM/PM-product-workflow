@@ -1,16 +1,16 @@
 /* Each round carries its own requirement and case definitions. */
 (function () {
   'use strict';
+  const audit =
+    typeof module !== 'undefined' && module.exports
+      ? require('./audit')
+      : globalThis.AcceptanceAudit;
   const screenshotCheckLabels = new Map([
     ['sha256', '已核对画面 SHA-256'],
     ['png', '仅核对 PNG 文件标识'],
     ['record', '仅核对执行记录'],
   ]);
   function snapshot(tables, report) {
-    const audit =
-      typeof module !== 'undefined' && module.exports
-        ? require('./audit')
-        : globalThis.AcceptanceAudit;
     const trace = new Map(report.trace.filter((t) => t.caseLine).map((t) => [t.caseLine, t]));
     const requirements = audit.readTable('requirements', tables.requirements).map((r) => ({
       id: r.requirement_id,
@@ -45,6 +45,7 @@
       kind: 'pm-acceptance-snapshot',
       schema: 1,
       version: report.version,
+      sources: report.sources,
       requirements,
       cases,
     };
@@ -57,6 +58,11 @@
       !s.version.trim()
     )
       throw Error('请选择由验收工具导出的版本快照 JSON');
+    if (s.sources !== undefined && (
+      !s.sources || Object.keys(audit.headers).some(
+        (kind) => typeof s.sources[kind] !== 'string' || !s.sources[kind].trim()
+      )
+    )) throw Error('快照源表格式无效');
     for (const key of ['requirements', 'cases']) {
       const rows = s[key],
         lines = new Set();
@@ -191,6 +197,8 @@
     return {
       beforeVersion: before.version,
       afterVersion: after.version,
+      beforeSources: before.sources,
+      afterSources: after.sources,
       changed: entries.filter((e) => e.changes.length).length,
       carriedForward: entries.filter((e) => e.carryForward).length,
       entries,
@@ -269,6 +277,10 @@
         ' 个，另有 ' +
         result.carriedForward +
         ' 个状态未变但仍待续验或补证的用例。',
+      '',
+      '上轮源表　' + cell(audit.sourceNote(result.beforeSources)),
+      '',
+      '本轮源表　' + cell(audit.sourceNote(result.afterSources)),
       '',
       '| 对象 | 编号 | 变化或续验事项 | 上轮 | 本轮 |',
       '| --- | --- | --- | --- | --- |',

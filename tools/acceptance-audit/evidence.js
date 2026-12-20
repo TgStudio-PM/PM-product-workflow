@@ -102,7 +102,7 @@
     }
     return { manifest, records, read };
   }
-  async function verify(report, input, source = 'runs.csv') {
+  async function verify(report, input, source = report.sources?.runs || 'runs.csv') {
     if (report.attachments) throw Error('请从原始三张表重新执行检查');
     const readers = Array.isArray(input) ? input : [input];
     const bundles = new Map();

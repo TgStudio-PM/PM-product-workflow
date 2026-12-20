@@ -123,17 +123,19 @@
     if (baseline === version) throw Error('基线与本轮版本相同，请选择另一个版本');
     const tables = {};
     const issues = [];
+    const sourceNames = {};
     for (const kind of Object.keys(headers)) {
+      sourceNames[kind] = sources[kind]?.name || kind + '.csv';
       try {
         tables[kind] = readTable(kind, sources[kind]);
       } catch (error) {
-        throw Error((sources[kind]?.name || kind + '.csv') + ' · ' + error.message);
+        throw Error(sourceNames[kind] + ' · ' + error.message);
       }
     }
     function flag(rule, file, row, id, action) {
       issues.push({
         rule,
-        file: sources[file]?.name || file + '.csv',
+        file: sourceNames[file],
         line: row?.line || null,
         id: id || '—',
         action,
@@ -331,6 +333,7 @@
       : null;
     return {
       version,
+      sources: sourceNames,
       requirements: tables.requirements.length,
       cases: tables.cases.length,
       selectedRuns: selected.length,
@@ -400,6 +403,15 @@
     };
   }
 
+  function sourceNote(sources) {
+    if (!sources) return '快照未记录源表';
+    return [
+      '需求表 ' + sources.requirements,
+      '用例表 ' + sources.cases,
+      '执行表 ' + sources.runs,
+    ].join(' · ');
+  }
+
   function markdown(report) {
     const cell = (value) =>
       String(value ?? '—')
@@ -445,6 +457,8 @@
       ),
       '',
       '## 逐条核对',
+      '',
+      cell(sourceNote(report.sources)),
       '',
       '| 需求 | 用例与场景 | 本版执行 | 依据 | 源表起始行（需求 / 用例 / 执行） |',
       '| --- | --- | --- | --- | --- |',
@@ -526,7 +540,7 @@
     }
     return out.join('\n');
   }
-  const api = { audit, markdown, readCSV, readTable, canonicalName, headers };
+  const api = { audit, markdown, sourceNote, readCSV, readTable, canonicalName, headers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.AcceptanceAudit = api;
 })();

@@ -58,6 +58,26 @@ test('重排表格不产生差异，重复编号不匹配，不使用行号替�
   assert.deepEqual(duplicate.changes, ['编号待核对']);
   assert.equal(duplicate.after.length, 2);
 });
+
+test('交接报告保留两轮各自的源表，旧快照的来源明确未知', () => {
+  const withWorkbook = (version, name) => Object.fromEntries(
+    Object.entries(tables(version)).map(([key, csv]) => [
+      key, { name: name + ' / ' + key, rows: Audit.readCSV(csv) },
+    ])
+  );
+  const before = snap(withWorkbook('A', '上轮.xlsx'), 'A');
+  const after = snap(withWorkbook('B', '本轮.xlsx'), 'B');
+  const comparison = History.compare(before, after);
+  assert.equal(comparison.changed, 0);
+  assert.equal(comparison.beforeSources.runs, '上轮.xlsx / runs');
+  assert.equal(comparison.afterSources.runs, '本轮.xlsx / runs');
+  assert.match(History.markdown(comparison), /上轮源表.*上轮\.xlsx \/ runs/);
+  assert.match(History.markdown(comparison), /本轮源表.*本轮\.xlsx \/ runs/);
+  delete before.sources;
+  assert.match(History.markdown(History.compare(before, after)), /上轮源表　快照未记录源表/);
+  assert.throws(() => History.validate({ ...after, sources: { runs: '本轮.xlsx / runs' } }),
+    /快照源表格式/);
+});
 test('状态未变的未完成用例继续出现在交接清单，已验通过的用例无需重复', () => {
   const makeRound = (version) => {
     const data = tables(version);

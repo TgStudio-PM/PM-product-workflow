@@ -314,7 +314,7 @@ function showTrace() {
     ].some((value) => value.toLowerCase().includes(query))
   );
   el('traceCount').textContent =
-    '匹配 ' + matches.length + ' 条。行号分别对应需求表、用例表和执行表。';
+    '匹配 ' + matches.length + ' 条。' + AcceptanceAudit.sourceNote(report.sources) + '。';
   el('traceRows').replaceChildren(
     ...slicePage('trace', matches).map((t) => {
       const tr = document.createElement('tr');
@@ -402,7 +402,11 @@ function showScope() {
     cmp.changed +
     ' 个编号有变化或待核对，另有 ' +
     cmp.carriedForward +
-    ' 个状态未变但仍待续验或补证的用例。';
+    ' 个状态未变但仍待续验或补证的用例。上轮源表　' +
+    AcceptanceAudit.sourceNote(cmp.beforeSources) +
+    '。本轮源表　' +
+    AcceptanceAudit.sourceNote(cmp.afterSources) +
+    '。';
   el('scopeRows').replaceChildren(
     ...slicePage('scope', entries).map((e) => {
       const tr = document.createElement('tr');
@@ -499,8 +503,7 @@ el('inputs').onsubmit = async (event) => {
           const file = local.get(prefix + name);
           if (!file) throw Error('文件缺失');
           return file.arrayBuffer();
-        }),
-        data.runs?.name || 'runs.csv'
+        })
       );
     }
     const previous = el('previousSnapshot').files[0];
