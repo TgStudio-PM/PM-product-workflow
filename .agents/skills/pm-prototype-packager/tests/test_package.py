@@ -114,7 +114,8 @@ class PackageTests(unittest.TestCase):
             (
                 "static-preview",
                 {
-                    "index.html": '<script src="app.js"></script><link rel="stylesheet" href="app.css">',
+                    "index.html": '<script src="app.js"></script><link rel="stylesheet" href="app.css">'
+                    '<a href="attachments/delivery.bin" download>附件</a>',
                     "app.js": "window.fixture = true;",
                     "app.css": "body { color: black; }",
                 },
@@ -129,7 +130,7 @@ class PackageTests(unittest.TestCase):
             ),
             (
                 "backend-requirements",
-                {"contract.md": "# Fictional requirements\n"},
+                {"contract.md": "# Fictional requirements\n[附件](attachments/delivery.bin)"},
                 "contract.md",
                 {},
             ),
@@ -138,7 +139,10 @@ class PackageTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 for name, content in files.items():
                     self.write(name, content)
-                self.profile(kind, list(files), list(files), entry, **extra)
+                attachment = "attachments/delivery.bin"
+                self.write(attachment, "original attachment")
+                included = [*files, attachment]
+                self.profile(kind, included, included, entry, **extra)
                 output = self.root / f"{kind}-read-count.zip"
                 package.build(self.source, self.profile_path, output)
 
@@ -155,8 +159,12 @@ class PackageTests(unittest.TestCase):
                     read_counts[member] = read_counts.get(member, 0) + 1
                     return original_read(archive, name, *args, **kwargs)
 
-                with patch.object(zipfile.ZipFile, "read", new=counted_read):
+                with (
+                    patch.object(zipfile.ZipFile, "read", new=counted_read),
+                    patch.object(package, "_audit_markdown", wraps=package._audit_markdown) as audit,
+                ):
                     package.verify(output)
+                self.assertEqual(audit.call_args.args[0][attachment], b"")
                 with zipfile.ZipFile(output) as archive:
                     expected_counts = {name: 1 for name in archive.namelist()}
                 self.assertEqual(read_counts, expected_counts)
@@ -1251,25 +1259,27 @@ h1 { background-image: url(brand\ mark.svg), url(icon\(blue\).svg); }
             package.build(self.source, self.profile_path, self.source / "bundle.zip")
 
     def test_verify_detects_tampered_payload(self) -> None:
-        changed_path = "docs/交付 说明.md"
-        self.write(changed_path, "first")
+        entry = "docs/交付 说明.md"
+        attachment = "attachments/交付件.bin"
+        self.write(entry, "[交付附件](../attachments/交付件.bin)")
+        self.write(attachment, "original attachment")
         self.write("checks.md", "unrelated")
-        self.profile("backend-requirements", [changed_path, "checks.md"], [changed_path], changed_path)
+        self.profile("backend-requirements", [entry, attachment, "checks.md"], [entry], entry)
         self.build_and_verify()
-        tampered = self.root / "tampered.zip"
-        with zipfile.ZipFile(self.output) as original, zipfile.ZipFile(tampered, "w") as changed:
-            for name in original.namelist():
-                data = original.read(name)
-                if name == changed_path:
-                    data = b"changed"
-                changed.writestr(name, data)
-        stderr = io.StringIO()
-        with redirect_stderr(stderr):
-            self.assertEqual(package.main(["--verify", str(tampered)]), 2)
-        self.assertIn("VERIFY-07 file hash does not match manifest", stderr.getvalue())
-        self.assertIn(f"archive_name={json.dumps(changed_path)}", stderr.getvalue())
-        self.assertNotIn(str(self.root), stderr.getvalue())
-        self.assertNotIn("checks.md", stderr.getvalue())
+        for changed_path in (entry, attachment):
+            with self.subTest(changed=changed_path):
+                tampered = self.root / "tampered.zip"
+                with zipfile.ZipFile(self.output) as original, zipfile.ZipFile(tampered, "w") as changed:
+                    for name in original.namelist():
+                        data = b"changed" if name == changed_path else original.read(name)
+                        changed.writestr(name, data)
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    self.assertEqual(package.main(["--verify", str(tampered)]), 2)
+                self.assertIn("VERIFY-07 file hash does not match manifest", stderr.getvalue())
+                self.assertIn(f"archive_name={json.dumps(changed_path)}", stderr.getvalue())
+                self.assertNotIn(str(self.root), stderr.getvalue())
+                self.assertNotIn("checks.md", stderr.getvalue())
 
     def test_verify_rejects_special_files_and_dos_directories(self) -> None:
         self.write("note.txt", "unchanged fictional payload")
