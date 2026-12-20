@@ -55,7 +55,7 @@ async function run(engine) {
     assert.match(second.sources.runs, /sample-acceptance\.xlsx \/ .+/);
     await page.locator('#inputMode').selectOption('csv');
     const csv = {
-      requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
+      requirements: 'requirement_id,title,version,review_change\nR-02,管理员可导出逾期借阅,v1.1,修改',
       cases: 'case_id,requirement_id,scenario,case_revision\n' +
         'C-01,R-01,填写归还期限后提交,\nC-02,R-01,留空归还期限再提交,\n' +
         'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,new-path',
@@ -95,6 +95,7 @@ async function run(engine) {
     assert.match(compared, /执行路径 export-path[\s\S]*当前用例路径 export-path/);
     const handoff = await download(page, '#save');
     assert.match(handoff, /C-03.*本轮通过依据待核对/);
+    assert.match(handoff, /R-02.*本轮评审记录修改/);
     assert.match(handoff, /C-02.*本轮待续验/);
     assert.match(handoff, /上轮源表.*sample-acceptance\.xlsx/);
     assert.match(handoff, /本轮源表.*runs\.csv/);

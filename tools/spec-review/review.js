@@ -585,21 +585,29 @@
       return '"' + text.replaceAll('"', '""') + '"';
     };
     const decisions = new Map(bundle.decisions.map(({ key, state }) => [key, state]));
-    const dispositions = new Map(
-      changes.filter((change) => change.after).map(({ key }) => [key, decisions.get(key) || '待核对'])
-    );
-    const includeDisposition = sections.some((section) => dispositions.has(section.key));
+    const changesByKey = new Map(changes.map((change) => [change.key, change.kind]));
+    const includeReview = sections.some((section) => changesByKey.has(section.key));
     const header = ['requirement_id', 'title', 'source_line', 'version', 'source_status'];
-    if (includeDisposition) header.push('review_disposition');
+    if (includeReview) header.push('review_disposition', 'review_change');
     const rows = sections.map((s) => {
+      const id = s.key.slice(3);
+      let title = s.ruleTitle ?? s.title;
+      if (s.ruleTitle === undefined && title === id) {
+        title = s.body.split('\n').find(
+          (line, index) => line.trim() && !s.bodyExclusions?.[s.bodyStart + index]
+        )?.trim() || '';
+      }
       const row = [
-        s.key.slice(3),
-        s.ruleTitle ?? s.title,
+        id,
+        title,
         s.start,
         version,
         s.ruleStatus || '',
       ];
-      if (includeDisposition) row.push(dispositions.get(s.key) || '');
+      if (includeReview) {
+        const kind = changesByKey.get(s.key);
+        row.push(kind ? decisions.get(s.key) || '待核对' : '', kind || '');
+      }
       return row;
     });
     return {

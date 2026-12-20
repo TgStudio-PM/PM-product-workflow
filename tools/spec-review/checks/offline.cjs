@@ -62,7 +62,10 @@ async function run(engine) {
     assert.equal(replacement.afterLabel, 'second-candidate.md');
     assert.match(replacement.after, /保存后查预览/);
     const next = readTable('requirements', await download(page, '#requirements'));
-    assert.deepEqual(next.map((r) => [r.requirement_id, r.review_disposition]), [['R2', '待核对']]);
+    assert.deepEqual(
+      next.map((r) => [r.requirement_id, r.review_disposition, r.review_change]),
+      [['R2', '待核对', '新增']]
+    );
 
     await page.locator('#setup > summary').click();
     await page.locator('#afterLabel').fill('签发候选版');

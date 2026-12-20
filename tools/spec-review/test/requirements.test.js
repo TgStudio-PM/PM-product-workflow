@@ -11,7 +11,7 @@ test('整个本版的稳定编号被导出，保持 BOM、转义和原文行号'
   assert.equal(r.text.charCodeAt(0), 0xfeff);
   assert.match(r.text, /review_disposition/);
   assert.ok(r.text.includes('"R1","未变化","2","v2","",""'));
-  assert.ok(r.text.includes('"R2","含有,逗号与""引号""","3","v2","","待核对"'));
+  assert.ok(r.text.includes('"R2","含有,逗号与""引号""","3","v2","","待核对","新增"'));
   assert.doesNotMatch(requirementsCSV({ ...bundle, after: before }).text, /review_disposition/);
 });
 
@@ -110,4 +110,51 @@ test('注释草稿不进入验收需求，旧评审能保留当时的处置记�
     after: data.after.replace('R-OLD', 'R-LIVE'),
   }).text;
   assert.deepEqual(readTable('requirements', repeated).map((r) => r.requirement_id), ['R-LIVE']);
+});
+
+test('编号和标题相同的正文修改仍出现在换版续验报告中', () => {
+  const Audit = require('../../acceptance-audit/audit');
+  const History = require('../../acceptance-audit/scope-history');
+  const rule = '# [R1] 查看退回原因\n';
+  const round = (before, after, version) => {
+    const review = {
+      ...bundle,
+      before: rule + before,
+      after: rule + after,
+      decisions: [{ key: 'id:R1', state: '接受变更', owner: '评审人', note: '核对本轮实际内容' }],
+    };
+    const data = {
+      requirements: requirementsCSV(review, version).text,
+      cases: 'case_id,requirement_id,scenario\nC1,R1,从清单打开详情',
+      runs: 'case_id,version,result,evidence\nC1,' + version + ',passed,走查记录',
+    };
+    const result = Audit.audit(data, version);
+    assert.equal(result.evidenced, 1);
+    assert.match(Audit.markdown(result), /R1.*评审变更 修改/);
+    return History.snapshot(data, result);
+  };
+  const b = round('显示上次原因', '显示本次原因', 'B');
+  const c = round('显示本次原因', '显示本次原因和校对时间', 'C');
+  assert.deepEqual(History.compare(b, b).entries[0].changes, []);
+  const change = History.compare(b, c);
+  assert.deepEqual(change.entries[0].changes, ['本轮评审记录修改']);
+  assert.match(History.markdown(change), /R1.*本轮评审记录修改/);
+});
+
+test('仅有编号的标题按首行正文导出，注释或围栏示例不能充当需求说明', () => {
+  const { readTable, audit } = require('../../acceptance-audit/audit');
+  const after = '# [R1]\n<!-- 待确认草稿 -->\n~~~\n历史示例\n~~~';
+  const outline = { ...bundle, before: after, after };
+  const empty = requirementsCSV(outline).text;
+  assert.equal(readTable('requirements', empty)[0].title, '');
+  const result = audit({
+    requirements: empty,
+    cases: 'case_id,requirement_id,scenario\nC1,R1,打开详情',
+    runs: 'case_id,version,result,evidence\nC1,v2,passed,执行记录',
+  }, 'v2');
+  assert.equal(result.evidenced, 0);
+  assert.ok(result.issues.some((item) => item.id === 'R1' && item.rule === '说明缺失'));
+  const withText = after + '\n补充说明保留原值。';
+  const filled = requirementsCSV({ ...outline, before: withText, after: withText }).text;
+  assert.equal(readTable('requirements', filled)[0].title, '补充说明保留原值。');
 });
