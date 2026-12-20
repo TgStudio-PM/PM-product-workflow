@@ -387,6 +387,7 @@
         scenario: c.scenario,
         observation,
         match: comparable ? '相同路径版本' : '按用例编号',
+        caseRevision: c.case_revision || '',
         before: view(previous, a),
         after: view(next, b),
       });
@@ -486,17 +487,29 @@
           cmp.baselineRuns +
           ' 条。',
         '',
-        '| 用例 | 基线记录 | 本版记录 | 观察 | 匹配依据 |',
+        '| 用例 | 基线记录 | 本版记录 | 观察 | 匹配依据与当前用例路径 |',
         '| --- | --- | --- | --- | --- |'
       );
       const record = (v) =>
-        [v.result, v.lines.length ? '行 ' + v.lines.join(',') : '', v.evidence, v.runId]
+        [
+          v.result,
+          v.lines.length ? '行 ' + v.lines.join(',') : '',
+          v.evidence,
+          v.runId ? '批次 ' + v.runId : '',
+          v.revision ? '执行路径 ' + v.revision : '',
+        ]
           .filter(Boolean)
           .join(' · ');
       for (const c of cmp.entries)
         out.push(
           '| ' +
-            [c.caseId, record(c.before), record(c.after), c.observation, c.match]
+            [
+              c.caseId,
+              record(c.before),
+              record(c.after),
+              c.observation,
+              c.caseRevision ? c.match + ' · 当前用例路径 ' + c.caseRevision : c.match,
+            ]
               .map(cell)
               .join(' | ') +
             ' |'

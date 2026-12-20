@@ -179,13 +179,20 @@
               changes.push('执行依据变化');
           }
         }
-        entries.push({ type, id, changes, before: old, after: now });
+        let carryForward = '';
+        if (type === 'cases' && !changes.length) {
+          const current = now[0];
+          if (current.state !== '通过') carryForward = '本轮待续验';
+          else if (current.evidenced !== true) carryForward = '本轮通过依据待核对';
+        }
+        entries.push({ type, id, changes, carryForward, before: old, after: now });
       }
     }
     return {
       beforeVersion: before.version,
       afterVersion: after.version,
       changed: entries.filter((e) => e.changes.length).length,
+      carriedForward: entries.filter((e) => e.carryForward).length,
       entries,
     };
   }
@@ -254,18 +261,20 @@
         cell(result.afterVersion) +
         '，有变化或待核对的编号 ' +
         result.changed +
-        ' 个。清单移除、路径改变与执行状态分别记录。',
+        ' 个，另有 ' +
+        result.carriedForward +
+        ' 个状态未变但仍待续验或补证的用例。',
       '',
-      '| 对象 | 编号 | 变化 | 上轮 | 本轮 |',
+      '| 对象 | 编号 | 变化或续验事项 | 上轮 | 本轮 |',
       '| --- | --- | --- | --- | --- |',
     ];
-    for (const e of result.entries.filter((e) => e.changes.length))
+    for (const e of result.entries.filter((e) => e.changes.length || e.carryForward))
       lines.push(
         '| ' +
           [
             e.type === 'cases' ? '用例' : '需求',
             e.id || '（空）',
-            e.changes.join('、'),
+            e.changes.join('、') || e.carryForward,
             side(e.before, e.type),
             side(e.after, e.type),
           ]
