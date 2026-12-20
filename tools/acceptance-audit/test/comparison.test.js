@@ -46,8 +46,16 @@ test('普通人工表按编号展示，重复结论明确待核对', () => {
   const plain = inspect('', '', '通过', '', '失败');
   assert.equal(plain.comparison.entries[0].match, '按用例编号');
   assert.equal(plain.comparison.entries[0].observation, '本版出现失败');
-  const dup = inspect('', '', '失败', '', '通过', '\nC,v1,失败,重复,,批3');
-  assert.equal(dup.comparison.entries[0].observation, '结论重复，待核对');
+  const dup = inspect('路径乙', '路径甲', '失败', '路径乙', '通过',
+    '\nC,v1,通过,历史另批,路径甲,批3\nC,v2,失败,接收方复验失败,路径甲,批4');
+  const [entry] = dup.comparison.entries;
+  assert.equal(entry.observation, '结论重复，待核对');
+  assert.equal(dup.evidenced, 0);
+  assert.equal(dup.trace[0].state, '执行结论重复');
+  assert.deepEqual(dup.trace[0].duplicateRuns, entry.after.duplicateRuns);
+  assert.match(markdown(dup), /执行表行 3 · 通过 · 批次 批2 · 执行路径 路径乙 · 新证据/);
+  assert.match(markdown(dup), /执行表行 5 · 失败 · 批次 批4 · 执行路径 路径甲 · 接收方复验失败/);
+  assert.match(markdown(dup), /执行表行 4 · 通过 · 批次 批3 · 执行路径 路径甲 · 历史另批/);
 });
 test('同版比较被拒绝', () => {
   assert.throws(() => audit({}, 'v1', 'v1'), /版本相同/);

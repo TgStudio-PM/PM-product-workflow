@@ -28,6 +28,30 @@
     ['待执行', 'pending'],
   ]);
   const resultLabels = new Map([...resultNames].map(([label, value]) => [value, label]));
+
+  function duplicateRunDetails(rows) {
+    if (rows.length < 2) return {};
+    return {
+      duplicateRuns: rows.map((row) => ({
+        line: row.line,
+        result: row.result,
+        evidence: row.evidence,
+        runId: row.run_id || '',
+        revision: row.case_revision || '',
+      })),
+    };
+  }
+
+  function duplicateRunNotes(rows = []) {
+    return rows.map((row) => [
+      '执行表行 ' + row.line,
+      resultLabels.get(row.result) || (row.result ? '无效结果 ' + row.result : '结果缺失'),
+      row.runId ? '批次 ' + row.runId : '',
+      row.revision ? '执行路径 ' + row.revision : '',
+      row.evidence || '依据未填',
+    ].filter(Boolean).join(' · ')).join(' ／ ');
+  }
+
   function canonicalName(cell) {
     const name = cell.trim();
     return Object.hasOwn(columnNames, name) ? columnNames[name] : name;
@@ -285,6 +309,7 @@
         state,
         runLines: current.map((r) => r.line),
         evidence: run?.evidence || '',
+        ...duplicateRunDetails(current),
         otherVersions: uniqueCase
           ? [
               ...new Set(
@@ -387,6 +412,7 @@
         evidence: single?.evidence || '',
         runId: single?.run_id || '',
         revision: single?.case_revision || '',
+        ...duplicateRunDetails(rows),
       });
       entries.push({
         caseId: c.case_id,
@@ -481,7 +507,11 @@
               .join(' · ') || '—',
             [t.caseId, t.scenario].filter(Boolean).join(' · ') || '—',
             t.state,
-            [t.evidence || '—', t.runId ? '批次 ' + t.runId : '', t.attachment?.detail]
+            [
+              duplicateRunNotes(t.duplicateRuns) || t.evidence || '—',
+              t.runId ? '批次 ' + t.runId : '',
+              t.attachment?.detail,
+            ]
               .filter(Boolean)
               .join(' · '),
             [t.requirementLine || '—', t.caseLine || '—', t.runLines.join(', ') || '—'].join(' / '),
@@ -515,6 +545,7 @@
           v.evidence,
           v.runId ? '批次 ' + v.runId : '',
           v.revision ? '执行路径 ' + v.revision : '',
+          duplicateRunNotes(v.duplicateRuns),
         ]
           .filter(Boolean)
           .join(' · ');
@@ -543,7 +574,7 @@
     }
     return out.join('\n');
   }
-  const api = { audit, markdown, sourceNote, readCSV, readTable, canonicalName, headers };
+  const api = { audit, markdown, sourceNote, duplicateRunNotes, readCSV, readTable, canonicalName, headers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.AcceptanceAudit = api;
 })();
