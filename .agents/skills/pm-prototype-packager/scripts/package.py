@@ -29,6 +29,7 @@ FORBIDDEN_SEGMENTS = {
 }
 KINDS = {"static-preview", "frontend-source", "backend-requirements"}
 HTML_SUFFIXES = {".html", ".htm"}
+SCRIPT_SUFFIXES = {".js", ".mjs", ".cjs"}
 METADATA_NAMES = {"readme.md", "manifest.json", "sha256sums"}
 SENSITIVE_EXACT_NAMES = {
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json",
@@ -576,7 +577,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
             except UnicodeError:
                 raise PackageError("ASSET-05 unable to parse UTF-8 CSS resource references") from None
             audit_css(text, name)
-        elif suffix in {".js", ".mjs", ".cjs"}:
+        elif suffix in SCRIPT_SUFFIXES:
             try:
                 text = content.decode("utf-8")
             except UnicodeError:
@@ -876,10 +877,11 @@ def build(source: Path, profile_path: Path, output: Path | None = None) -> None:
         temporary_path = Path(temporary_name)
         os.close(file_descriptor)
         with zipfile.ZipFile(temporary_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for name, content in sorted(files.items()):
-                archive.writestr(name, content)
+            for name in sorted(files):
+                archive.writestr(name, files[name])
             archive.writestr("manifest.json", manifest_bytes)
             archive.writestr("SHA256SUMS", sums)
+        del files
         verify(temporary_path)
         if os.name == "nt":
             os.rename(temporary_path, destination)
@@ -930,19 +932,26 @@ def verify(archive_path: Path) -> None:
                 raise PackageError("VERIFY-04 manifest is invalid")
             if set(names) != set(expected) | {"manifest.json", "SHA256SUMS"}:
                 raise PackageError("VERIFY-05 archive entries do not match manifest")
+            is_static = manifest["kind"] == "static-preview"
+            audited_suffixes = {".md"}
+            if is_static:
+                audited_suffixes |= HTML_SUFFIXES | SCRIPT_SUFFIXES | {".css"}
             normalized: dict[str, str] = {}
             payload: dict[str, bytes] = {}
             for name, digest in expected.items():
                 safe = _safe_relative(name, "manifest")
                 if safe.as_posix() != name or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                     raise PackageError("VERIFY-06 manifest contains an unsafe path or invalid digest")
-                payload[name] = archive.read(name)
-                actual = _sha(payload[name])
+                content = archive.read(name)
+                actual = _sha(content)
                 if actual != digest:
                     raise PackageError(
                         "VERIFY-07 file hash does not match manifest "
                         f"(archive_name={json.dumps(name, ensure_ascii=True)})"
                     )
+                # Other members are still valid link targets after their bytes have been checked.
+                payload[name] = content if safe.suffix.casefold() in audited_suffixes else b""
+                del content
                 normalized[name] = digest
             expected_sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(normalized.items())).encode("utf-8")
             if archive.read("SHA256SUMS") != expected_sums:
@@ -956,7 +965,7 @@ def verify(archive_path: Path) -> None:
                 raise PackageError("VERIFY-11 manifest required paths contain duplicates")
             if any(path not in normalized for path in required_paths):
                 raise PackageError("VERIFY-12 manifest required file is missing from archive")
-            if manifest["kind"] == "static-preview":
+            if is_static:
                 for page in manifest.get("pages", []):
                     page_path = _safe_relative(page, "manifest page").as_posix()
                     if page_path not in normalized:
