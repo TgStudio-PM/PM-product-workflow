@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { requirementsCSV } = require('../review');
+const { requirementsCSV, validate } = require('../review');
 const before = '# 规则\n## [R1] 未变化';
 const after = before + '\n## [R2] 含有,逗号与"引号"\n\n# 附录';
 const bundle = { schema: 1, before, after, beforeLabel: 'v1', afterLabel: 'v2', decisions: [] };
@@ -70,4 +70,44 @@ test('无编号时给出操作提示，表格标题保留一次且防止公式�
     after: '| 编号 | 规则 |\n| --- | --- |\n| BR-01 | =1+1 |',
   });
   assert.ok(r.text.includes('"BR-01","\'=1+1"'));
+});
+
+test('注释草稿不进入验收需求，旧评审能保留当时的处置记录', () => {
+  const { audit, readTable } = require('../../acceptance-audit/audit');
+  const archived = [
+    '<!-- 历史草稿',
+    '## [R-OLD] 旧入口',
+    '| 编号 | 规则 | 状态 |',
+    '| --- | --- | --- |',
+    '| R-TABLE | 导出草稿 | 已确认 |',
+    '-->',
+  ];
+  const active = '## [R-LIVE] 继续保存草稿\n原内容可以查看。';
+  const data = {
+    ...bundle,
+    before: active,
+    after: [...archived, active].join('\n'),
+    decisions: [{ key: 'id:R-OLD', state: '需修改', owner: '评审人', note: '曾经核对过旧入口' }],
+  };
+  const requirements = requirementsCSV(data).text;
+  assert.deepEqual(validate(data), []);
+  assert.deepEqual(
+    readTable('requirements', requirements).map((r) => [r.requirement_id, r.source_line]),
+    [['R-LIVE', '7']]
+  );
+  assert.doesNotMatch(requirements, /review_disposition/);
+  assert.equal(data.decisions[0].key, 'id:R-OLD');
+  const result = audit({
+    requirements,
+    cases: 'case_id,requirement_id,scenario\nC1,R-LIVE,从清单继续编辑',
+    runs: 'case_id,version,result,evidence\nC1,v2,passed,接收方复验记录',
+  }, 'v2');
+  assert.equal(result.evidenced, 1);
+  assert.deepEqual(result.issues, []);
+  const repeated = requirementsCSV({
+    ...data,
+    decisions: [],
+    after: data.after.replace('R-OLD', 'R-LIVE'),
+  }).text;
+  assert.deepEqual(readTable('requirements', repeated).map((r) => r.requirement_id), ['R-LIVE']);
 });

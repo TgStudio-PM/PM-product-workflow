@@ -45,7 +45,7 @@ async function run(engine) {
     await page.locator('#afterFile').setInputFiles({
       name: 'second-candidate.md',
       mimeType: 'text/markdown',
-      buffer: Buffer.from('## [R2] 新候选\n保存后查预览。'),
+      buffer: Buffer.from('<!--\n## [R2] 退役的草稿\n-->\n## [R2] 新候选\n保存后查预览。'),
     });
     await page.waitForFunction(() => Boolean(window.finishCandidate));
     await page.locator('#requirements').click();
