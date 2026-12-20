@@ -320,6 +320,7 @@
         if (run.result === 'passed') item.tableEvidenced = evidencedLines.has(run.line);
         if (/^report\.json · T\d+-C\d+(?: · |$)/.test(run.evidence)) {
           item.rawResult = run.result;
+          item.attachment = { state: 'unchecked', detail: '仅核对执行表，未核对证据包' };
         }
         if (run.run_id) item.runId = run.run_id;
         if (run.case_revision) item.caseRevision = run.case_revision;
@@ -507,7 +508,7 @@
               c.caseId,
               record(c.before),
               record(c.after),
-              c.observation,
+              [c.observation, c.recordedObservation].filter(Boolean).join(' · '),
               c.caseRevision ? c.match + ' · 当前用例路径 ' + c.caseRevision : c.match,
             ]
               .map(cell)

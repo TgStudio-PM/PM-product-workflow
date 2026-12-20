@@ -80,6 +80,29 @@ test('同版两批证据分开核对，快照保留未提交批次及其原始�
   assert.equal(withBrokenShot.evidenced, 0);
 });
 
+test('等待另批证据时，导出保留同一用例原来的路径版本冲突', async () => {
+  const f = fixture();
+  f.sources.cases += '\nC2,R1,核对详情,new-path';
+  f.sources.runs += '\nC2,v2,passed,report.json · T1-C1,old-path,另一执行批次';
+  const result = await verify(audit(f.sources, 'v2', 'v1'), f.read);
+  assert.match(
+    markdown(result),
+    /C2.*执行路径 old-path.*本版另批证据待核对 · 路径版本不同或缺失.*当前用例路径 new-path/
+  );
+});
+
+test('接续时未选证据包，快照和报告明确区分表内核对与已经验过的包', async () => {
+  const history = require('../scope-history');
+  const f = fixture();
+  const verified = history.snapshot(f.sources, await verify(f.report, f.read));
+  const tableOnly = history.validate(history.snapshot(f.sources, f.report));
+  assert.equal(tableOnly.cases[0].evidenced, true);
+  assert.equal(tableOnly.cases[0].attachment, 'unchecked');
+  assert.match(markdown(f.report), /C1.*仅核对执行表，未核对证据包/);
+  const comparison = history.compare(verified, tableOnly);
+  assert.match(history.markdown(comparison), /C1.*已核对画面 SHA-256.*未核对证据包/);
+});
+
 test('快照保留附件检查导致的通过依据变化', async () => {
   const history = require('../scope-history');
   const f = fixture();

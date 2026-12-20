@@ -232,8 +232,13 @@
                   : '',
                 r.attachment
                   ? '附件 ' +
-                    ({ matched: '匹配', failed: '待复核', pending: '其他批次待核对', other: '其他形式' }[r.attachment] ||
-                      r.attachment)
+                    ({
+                      matched: '匹配',
+                      failed: '待复核',
+                      pending: '其他批次待核对',
+                      other: '其他形式',
+                      unchecked: '未核对证据包',
+                    }[r.attachment] || r.attachment)
                   : '',
                 r.attachment === 'matched'
                   ? screenshotCheckLabels.get(r.screenshotCheck) || '快照未记录画面核验范围'
