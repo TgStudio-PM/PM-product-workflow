@@ -69,8 +69,9 @@ test('从改名前后两个提交读文档，与脏工作树隔离，评审结�
     cases: 'case_id,requirement_id,scenario\nC1,R1,打开草稿',
     runs: 'case_id,version,result,evidence\nC1,release-2,passed,复验记录',
   }, 'release-2');
-  assert.equal(acceptance.evidenced, 1);
-  assert.deepEqual(acceptance.issues, []);
+  assert.equal(acceptance.evidenced, 0);
+  assert.equal(acceptance.trace[0].state, '通过');
+  assert.deepEqual(acceptance.issues.map(({ rule, id }) => [rule, id]), [['本轮评审待处理', 'R1']]);
   assert.equal(call('report', 'review.json', '--delivery-version', 'release-2').status, 2);
   const afterExport = JSON.parse(await fs.readFile(path.join(dir, 'review.json'), 'utf8'));
   assert.equal(afterExport.afterLabel, saved.afterLabel);

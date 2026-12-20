@@ -543,7 +543,7 @@
     return out.join('\n');
   }
   function requirementsCSV(bundle, deliveryVersion = '') {
-    validate(bundle);
+    const changes = validate(bundle);
     const version = deliveryVersion.trim() || bundle.afterLabel;
     const sections = parse(bundle.after).filter((s) => s.key.startsWith('id:'));
     if (!sections.length)
@@ -553,7 +553,10 @@
       if (/^\s*[=+@-]/.test(text)) text = "'" + text;
       return '"' + text.replaceAll('"', '""') + '"';
     };
-    const dispositions = new Map(bundle.decisions.map(({ key, state }) => [key, state]));
+    const decisions = new Map(bundle.decisions.map(({ key, state }) => [key, state]));
+    const dispositions = new Map(
+      changes.filter((change) => change.after).map(({ key }) => [key, decisions.get(key) || '待核对'])
+    );
     const includeDisposition = sections.some((section) => dispositions.has(section.key));
     const header = ['requirement_id', 'title', 'source_line', 'version', 'source_status'];
     if (includeDisposition) header.push('review_disposition');

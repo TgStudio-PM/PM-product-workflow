@@ -54,7 +54,9 @@ node cli.js git ../.. 5d3714068bae95a42390198f4d49516758c4e2a7 5c9a991dba262d166
 
 评审名称与接收方的实际版本不同时，在「CSV 交付版本」填验收方使用的版本，例如 `release-2`。留空时沿用本版名称。这个输入只作用于本次 CSV 导出，保存的评审 JSON 仍保留原本的版本名和提交来源。
 
-本版条款已有明确记录的处置时，CSV 同时提供 `review_disposition`（本轮处置）。来源状态和评审处置可同时追溯，负责人和备注留在评审记录。验收诊断会提醒继续处理「待核对」和「需修改」的条款。
+本版有新增、修改的带编号条款时，CSV 会附上 `review_disposition`（本轮处置）。未记录处置的变更按「待核对」交接，没有变化的条款在这一列留空。原文来源状态继续保留，负责人和备注留在评审记录。验收诊断会提醒继续处理「待核对」和「需修改」。
+
+替换 Markdown 或编辑版本名称后，先点击「开始对照」，再导出本轮 CSV。需要保留上一轮时，仍可先保存该轮评审 JSON，然后开始新对照。
 
 ```sh
 node cli.js report review.json --format csv --delivery-version release-2 --out requirements.csv

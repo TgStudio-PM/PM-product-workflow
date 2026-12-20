@@ -5,6 +5,7 @@ let bundle = null,
   selected = '',
   unsaved = false;
 const fileLabels = new Map();
+const readingFiles = new Map();
 const status = (text) => {
   el('status').textContent = text;
 };
@@ -184,6 +185,7 @@ function activate(next, keepFileLabels = false) {
   el('deliveryVersion').value = '';
   el('rules').value = JSON.stringify(next.rules || SpecReview.defaultRules, null, 2);
   for (const side of ['before', 'after']) el(side + 'File').value = '';
+  readingFiles.clear();
   filter = '';
   el('filter').value = '';
   el('setup').open = false;
@@ -197,6 +199,10 @@ function fresh(data, rules) {
 el('demo').onclick = () => activate(fresh(ReviewExample, SpecReview.defaultRules));
 el('compare').onsubmit = (event) => {
   event.preventDefault();
+  if (readingFiles.size) {
+    status('正在读取 Markdown，请稍后开始对照。');
+    return;
+  }
   try {
     const data = Object.fromEntries(
       ['before', 'after', 'beforeLabel', 'afterLabel'].map((k) => [k, el(k).value])
@@ -215,10 +221,13 @@ for (const side of ['before', 'after']) {
   el(side + 'File').onchange = async () => {
     const input = el(side + 'File'),
       file = input.files[0];
+    readingFiles.delete(side);
     if (!file) return;
+    readingFiles.set(side, file);
+    const isCurrent = () => readingFiles.get(side) === file && input.files[0] === file;
     try {
       const text = await file.text();
-      if (input.files[0] !== file) return;
+      if (!isCurrent()) return;
       el(side).value = text;
       if (!label.value.trim() || label.value === fileLabels.get(side)) {
         label.value = file.name;
@@ -226,7 +235,9 @@ for (const side of ['before', 'after']) {
       }
       status('已读入 ' + file.name + '，点击开始对照后使用新输入。');
     } catch (e) {
-      status(e.message);
+      if (isCurrent()) status(e.message);
+    } finally {
+      if (readingFiles.get(side) === file) readingFiles.delete(side);
     }
   };
 }
@@ -267,6 +278,20 @@ el('report').onclick = () => {
 el('restore').onclick = () => el('bundleFile').click();
 el('requirements').onclick = () => {
   if (!canLeave()) return;
+  if (readingFiles.size) {
+    status('正在读取 Markdown，请先完成对照，再导出需求 CSV。');
+    return;
+  }
+  const documentsChanged = ['before', 'after'].some(
+    (k) => el(k).value !== bundle[k].replace(/\r\n?/g, '\n')
+  );
+  const labelsChanged = ['beforeLabel', 'afterLabel'].some(
+    (k) => el(k).value !== bundle[k].replace(/[\r\n]/g, '')
+  );
+  if (documentsChanged || labelsChanged) {
+    status('版本输入已变更，请先开始对照，再导出需求 CSV。');
+    return;
+  }
   try {
     const file = SpecReview.requirementsCSV(bundle, el('deliveryVersion').value);
     download('requirements.csv', file.text, 'text/csv;charset=utf-8');
