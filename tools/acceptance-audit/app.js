@@ -343,11 +343,13 @@ el('traceSearch').oninput = () => {
   page.trace = 0;
   showTrace();
 };
+function comparisonObservations(entry) {
+  return [entry.observation, entry.recordedObservation].filter(Boolean);
+}
 function showComparison() {
   const data = report.comparison;
-  const filtered = data.entries.filter(
-    (c) => !el('compareFilter').value || c.observation === el('compareFilter').value
-  );
+  const observation = el('compareFilter').value;
+  const filtered = data.entries.filter((c) => !observation || comparisonObservations(c).includes(observation));
   el('compareNote').textContent =
     data.baseline +
     ' → ' +
@@ -374,7 +376,7 @@ function showComparison() {
         c.caseId + ' · ' + c.scenario,
         description(c.before),
         description(c.after),
-        [c.observation, c.recordedObservation].filter(Boolean).join(' · '),
+        comparisonObservations(c).join(' · '),
         c.caseRevision ? c.match + ' · 当前用例路径 ' + c.caseRevision : c.match,
       ])
         tr.insertCell().textContent = text;
@@ -450,7 +452,7 @@ function render(checked, source, data) {
     page.compare = 0;
     el('compareFilter').replaceChildren(
       new Option('全部', ''),
-      ...[...new Set(report.comparison.entries.map((c) => c.observation))].map(
+      ...[...new Set(report.comparison.entries.flatMap(comparisonObservations))].map(
         (value) => new Option(value, value)
       )
     );

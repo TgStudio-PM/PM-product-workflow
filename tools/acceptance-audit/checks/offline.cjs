@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium, firefox } = require('playwright-core');
@@ -56,10 +57,11 @@ async function run(engine) {
       requirements: 'requirement_id,title,version\nR-02,管理员可导出逾期借阅,v1.1',
       cases: 'case_id,requirement_id,scenario,case_revision\n' +
         'C-01,R-01,填写归还期限后提交,\nC-02,R-01,留空归还期限再提交,\n' +
-        'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,',
+        'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,new-path',
       runs: 'case_id,version,result,evidence,case_revision,run_id\n' +
         'C-03,v1.1,passed,上轮导出记录,export-path,\n' +
-        'C-03,v1.2,passed,report.json · T1-C1,export-path,export-review-batch',
+        'C-03,v1.2,passed,report.json · T1-C1,export-path,export-review-batch\n' +
+        'C-04,v1.2,passed,report.json · T1-C1,old-path,detail-review-batch',
     };
     for (const [key, value] of Object.entries(csv)) {
       await page.locator('#' + key).setInputFiles({
@@ -98,6 +100,32 @@ async function run(engine) {
     await trace.fill('export-review-batch');
     assert.equal(await page.locator('#traceRows tr').count(), 1);
     assert.match(await page.locator('#traceRows').innerText(), /C-03[\s\S]*未核对证据包/);
+
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'acceptance-batch-'));
+    const manifest = path.join(folder, 'report.json');
+    await fs.writeFile(manifest, JSON.stringify({
+      schema: 1, run_id: 'export-review-batch', results: [{
+        id: 'T1-C1', case_id: 'C-03', requirement_id: 'R-02', version: 'v1.2',
+        result: 'passed', evidence: 'report.json · T1-C1', case_revision: 'export-path', steps: [],
+      }],
+    }));
+    try {
+      const evidence = page.locator('#evidenceDir');
+      await evidence.locator('xpath=ancestor::details').locator('summary').click();
+      await evidence.setInputFiles(folder);
+      await page.getByRole('button', { name: '检查文件' }).click();
+      const filter = page.locator('#compareFilter');
+      const detail = page.locator('#compareRows tr').filter({ hasText: 'C-04' });
+      await detail.waitFor();
+      for (const observation of ['本版另批证据待核对', '路径版本不同或缺失']) {
+        await filter.selectOption(observation);
+        assert.equal(await page.locator('#compareRows tr').count(), 1);
+        assert.match(await detail.innerText(), /本版另批证据待核对 · 路径版本不同或缺失/);
+      }
+    } finally {
+      await fs.unlink(manifest);
+      await fs.rmdir(folder);
+    }
     const { suggest } = require('../column-map');
     const fresh = suggest(csv);
     const outdated = structuredClone(fresh);
