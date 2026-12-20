@@ -23,6 +23,8 @@ Treat a handover as a lead, not proof that the workspace is unchanged. First rea
 
 For a task waiting on a developer's fix, include the reported version or reproduction record, the developer's candidate, and the recipient's actual entry with its current verification status. Use the same role and steps for the comparison. If the candidate passes and the recipient still sees an older version, record the pending integration and the first check to repeat after it reaches that entry. Add these links to the existing handover only when needed.
 
+When acceptance is partial, link to the original acceptance record. Keep each previous result with its tested entry and version, and state which remaining check the next session can run. If the receiving version changes a shared component, data mapping, or contract, use its diff to include any previously passed path that depends on that change, even when the page itself is unchanged. Preserve the earlier result for its tested version. If the requirement needs the entire path to pass, record partial passes as progress until the entire path is verified together.
+
 Use this compact structure and omit inapplicable detail. Use relative links to the user's project files.
 
 ```markdown
