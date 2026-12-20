@@ -195,9 +195,13 @@
             if (x.state !== y.state) changes.push('执行状态变化');
             if (x.state === '通过' && y.state === '通过' && x.evidenced !== y.evidenced) {
               if (y.evidenced === false) changes.push('本轮通过依据待核对');
-              else if (x.evidenced === false && y.evidenced === true)
+              else if (x.evidenced === false && y.evidenced === true && y.attachment !== 'unchecked')
                 changes.push('本轮通过依据符合诊断条件');
             }
+            if (
+              y.state === '通过' && y.attachment === 'unchecked' &&
+              (x.attachment !== y.attachment || x.evidenced !== y.evidenced)
+            ) changes.push('本轮待核对证据包');
             if (x.screenshotCheck && y.screenshotCheck && x.screenshotCheck !== y.screenshotCheck)
               changes.push('画面核验范围变化');
             if (
@@ -221,6 +225,7 @@
           const current = now[0];
           if (current.state !== '通过') carryForward = '本轮待续验';
           else if (current.evidenced !== true) carryForward = '本轮通过依据待核对';
+          else if (current.attachment === 'unchecked') carryForward = '本轮待核对证据包';
         }
         entries.push({ type, id, changes, carryForward, before: old, after: now });
       }
@@ -240,6 +245,12 @@
     [true, '已计入有依据的通过'],
     [false, '通过依据待核对'],
   ]);
+
+  function caseEvidenceLabel(row) {
+    if (row.state !== '通过') return '';
+    if (row.evidenced === true && row.attachment === 'unchecked') return '仅按执行表计入通过';
+    return evidenceLabels.get(row.evidenced);
+  }
 
   function side(rows, type) {
     return (
@@ -262,7 +273,7 @@
                 r.title,
                 '用例表行 ' + r.line,
                 r.state,
-                r.state === '通过' ? evidenceLabels.get(r.evidenced) : '',
+                caseEvidenceLabel(r),
                 r.runLines.length ? '执行表行 ' + r.runLines.join('、') : '',
                 r.batch ? '批次 ' + r.batch : '',
                 r.evidence,

@@ -440,12 +440,18 @@
     ].join(' · ');
   }
 
+  function uncheckedEvidenceNote(report) {
+    const count = report.trace.filter((row) => row.tableEvidenced && row.attachment?.state === 'unchecked').length;
+    return count ? '其中 ' + count + ' 条仅核对执行表，证据包待核对。' : '';
+  }
+
   function markdown(report) {
     const cell = (value) =>
       String(value ?? '—')
         .replace(/[\r\n]+/g, ' ')
         .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
         .replace(/([\\`*_{}\[\]()|])/g, '\\$1');
+    const uncheckedNote = uncheckedEvidenceNote(report);
     const out = [
       '# 验收数据诊断',
       '',
@@ -463,6 +469,7 @@
         report.otherVersionRuns +
         ' 条。',
       '',
+      ...(uncheckedNote ? [uncheckedNote, ''] : []),
       '发现 ' +
         report.issues.length +
         ' 项。' +
@@ -574,7 +581,7 @@
     }
     return out.join('\n');
   }
-  const api = { audit, markdown, sourceNote, duplicateRunNotes, readCSV, readTable, canonicalName, headers };
+  const api = { audit, markdown, sourceNote, uncheckedEvidenceNote, duplicateRunNotes, readCSV, readTable, canonicalName, headers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.AcceptanceAudit = api;
 })();

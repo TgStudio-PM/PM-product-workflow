@@ -437,15 +437,20 @@ function render(checked, source, data) {
   activeData = data;
   const metrics = [
     ['需求有用例', report.covered + ' / ' + report.requirements],
-    ['有依据的通过用例', report.evidenced + ' / ' + report.cases],
+    ['有依据的通过用例', report.evidenced + ' / ' + report.cases, AcceptanceAudit.uncheckedEvidenceNote(report)],
     ['待核对事项', report.issues.length],
   ];
   el('metrics').replaceChildren(
-    ...metrics.map(([label, value]) => {
+    ...metrics.map(([label, value, note]) => {
       const box = document.createElement('div'),
         number = document.createElement('strong');
       number.textContent = value;
       box.append(label, number);
+      if (note) {
+        const detail = document.createElement('small');
+        detail.textContent = note;
+        box.append(detail);
+      }
       return box;
     })
   );
