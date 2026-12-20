@@ -28,6 +28,7 @@ FORBIDDEN_SEGMENTS = {
     "__pycache__", ".venv", "venv", ".codex-local",
 }
 KINDS = {"static-preview", "frontend-source", "backend-requirements"}
+HTML_SUFFIXES = {".html", ".htm"}
 METADATA_NAMES = {"readme.md", "manifest.json", "sha256sums"}
 SENSITIVE_EXACT_NAMES = {
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json",
@@ -266,6 +267,7 @@ class _ReferenceParser(html.parser.HTMLParser):
         self.inline_css: list[str] = []
         self.inline_scripts: list[str] = []
         self._template_depth = 0
+        self._form_method = ""
         self._inside_style = False
         self._inside_script = False
         self.has_module_script = False
@@ -274,6 +276,16 @@ class _ReferenceParser(html.parser.HTMLParser):
     def _check_active_data_reference(self, value: str | None) -> None:
         if value and value.lstrip().casefold().startswith("data:"):
             self.has_executable_data_reference = True
+
+    def _record_navigation(self, value: str | None, *, form_target: bool = False) -> None:
+        if not value or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|[/\\]", value.lstrip()):
+            return
+        if form_target:
+            # Validate declared HTML results, leaving same-page and runtime handlers alone.
+            path = unquote(re.split(r"[?#]", value.strip(), maxsplit=1)[0])
+            if PurePosixPath(path).suffix.casefold() not in HTML_SUFFIXES:
+                return
+        self.refs.append(("navigation", value))
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values: dict[str, str | None] = {}
@@ -287,6 +299,17 @@ class _ReferenceParser(html.parser.HTMLParser):
             if not self._template_depth and self.base_href is None and "href" in values:
                 self.base_href = values["href"] or ""
             return
+        if tag_name == "form":
+            self._form_method = (values.get("method") or "").casefold()
+            if self._form_method != "dialog":
+                self._record_navigation(values.get("action"), form_target=True)
+        elif (
+            tag_name == "button" and (values.get("type") or "submit").casefold() == "submit"
+            or tag_name == "input" and (values.get("type") or "").casefold() in {"submit", "image"}
+        ):
+            method = values.get("formmethod", "" if "form" in values else self._form_method)
+            if (method or "").casefold() != "dialog":
+                self._record_navigation(values.get("formaction"), form_target=True)
         if values.get("src"):
             self.refs.append(("src", values["src"] or ""))
             if tag_name in {"script", "iframe", "embed"}:
@@ -326,8 +349,8 @@ class _ReferenceParser(html.parser.HTMLParser):
         if href:
             if tag_name != "a" or any(item in rel for item in ("stylesheet", "icon", "preload", "modulepreload")):
                 self.refs.append(("href", href))
-            elif not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|[/\\]", href.lstrip()):
-                self.refs.append(("navigation", href))
+            else:
+                self._record_navigation(href)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -339,6 +362,8 @@ class _ReferenceParser(html.parser.HTMLParser):
             self._inside_style = False
         if tag.casefold() == "script":
             self._inside_script = False
+        if tag.casefold() == "form":
+            self._form_method = ""
 
     def handle_data(self, data: str) -> None:
         if self._inside_style:
@@ -431,11 +456,10 @@ def _css_url_value(token: str) -> str:
 
 
 def _audit_static(files: dict[str, bytes], profile: dict) -> None:
-    html_suffixes = {".html", ".htm"}
     entry = profile.get("entry")
     if (
         not isinstance(entry, str) or entry not in files
-        or PurePosixPath(entry).suffix.casefold() not in html_suffixes
+        or PurePosixPath(entry).suffix.casefold() not in HTML_SUFFIXES
     ):
         raise PackageError("ASSET-06 static-preview entry must be an included HTML file")
     pages = profile.get("pages") or [entry]
@@ -517,7 +541,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
 
     for name, content in files.items():
         suffix = PurePosixPath(name).suffix.casefold()
-        if suffix in html_suffixes:
+        if suffix in HTML_SUFFIXES:
             try:
                 parser = _ReferenceParser()
                 parser.feed(content.decode("utf-8"))
@@ -560,7 +584,7 @@ def _audit_static(files: dict[str, bytes], profile: dict) -> None:
                 raise PackageError("ASSET-09 unable to parse UTF-8 JavaScript references") from None
             audit_js(text)
     for page in pages:
-        if page not in files or PurePosixPath(page).suffix.casefold() not in html_suffixes:
+        if page not in files or PurePosixPath(page).suffix.casefold() not in HTML_SUFFIXES:
             raise PackageError("ASSET-06 each static-preview page must be an included HTML file")
 
 
