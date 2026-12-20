@@ -16,6 +16,7 @@
     执行依据: 'evidence',
     需求状态: 'source_status',
     评审处置: 'review_disposition',
+    评审变更: 'review_change',
     条款原文行: 'source_line',
     路径版本: 'case_revision',
     执行批次: 'run_id',
@@ -92,7 +93,7 @@
         headers[kind].map((name) => [name, cells[names.indexOf(name)].trim()])
       );
       const optionalNames = {
-        requirements: ['version', 'source_status', 'source_line', 'review_disposition'],
+        requirements: ['version', 'source_status', 'source_line', 'review_disposition', 'review_change'],
         cases: ['case_revision'],
         runs: ['case_revision', 'run_id'],
       };
@@ -315,6 +316,7 @@
       const r = reqLine.get(item.requirementLine);
       if (r?.source_status) item.sourceStatus = r.source_status;
       if (r?.review_disposition) item.reviewDisposition = r.review_disposition;
+      if (r?.review_change) item.reviewChange = r.review_change;
       if (r?.version !== undefined) item.requirementVersion = r.version;
       if (r?.source_line) item.sourceLine = r.source_line;
       if (item.runLines.length === 1) {
@@ -471,6 +473,7 @@
               t.requirementTitle,
               t.sourceStatus,
               t.reviewDisposition ? '本轮评审 ' + t.reviewDisposition : '',
+              t.reviewChange ? '评审变更 ' + t.reviewChange : '',
               t.requirementVersion,
               t.sourceLine ? '原文行 ' + t.sourceLine : '',
             ]

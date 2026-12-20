@@ -6,7 +6,7 @@
       ? require('./audit')
       : globalThis.AcceptanceAudit;
   const extra = {
-    requirements: ['version', 'source_status', 'source_line', 'review_disposition'],
+    requirements: ['version', 'source_status', 'source_line', 'review_disposition', 'review_change'],
     cases: ['case_revision'],
     runs: ['case_revision', 'run_id'],
   };
@@ -20,6 +20,7 @@
     evidence: '执行依据',
     source_status: '需求状态',
     review_disposition: '评审处置',
+    review_change: '评审变更',
     source_line: '条款原文行',
     case_revision: '路径版本',
     run_id: '执行批次',
