@@ -36,6 +36,7 @@
           : t.tableEvidenced && !['failed', 'pending'].includes(t.attachment?.state),
         runLines: t.runLines,
         evidence: t.evidence,
+        ...(t.duplicateRuns ? { duplicateRuns: t.duplicateRuns } : {}),
         batch: t.runId || '',
         resultRevision: t.caseRevision || '',
         attachment: t.attachment?.state || '',
@@ -116,6 +117,17 @@
             row.runLines.some((n) => !Number.isSafeInteger(n) || n < 1))
         )
           throw Error('快照执行记录行号无效');
+        if (
+          key === 'cases' && row.duplicateRuns !== undefined && (
+            !Array.isArray(row.duplicateRuns) ||
+            row.runLines.length < 2 ||
+            row.duplicateRuns.length !== row.runLines.length ||
+            row.duplicateRuns.some((run, index) =>
+              !run || run.line !== row.runLines[index] ||
+              ['result', 'evidence', 'runId', 'revision'].some((field) => typeof run[field] !== 'string')
+            )
+          )
+        ) throw Error('快照重复执行明细无效');
         if (key === 'cases' && row.evidenced !== undefined && typeof row.evidenced !== 'boolean')
           throw Error('快照用例的依据状态无效');
         if (
@@ -195,6 +207,13 @@
               x.attachment !== y.attachment
             )
               changes.push('执行依据变化');
+            if (x.duplicateRuns && y.duplicateRuns) {
+              const records = (rows) => rows.map(({ result, evidence, runId, revision }) =>
+                JSON.stringify([result, evidence, runId, revision])
+              ).sort();
+              if (JSON.stringify(records(x.duplicateRuns)) !== JSON.stringify(records(y.duplicateRuns)))
+                changes.push('重复执行明细变化');
+            }
           }
         }
         let carryForward = '';
@@ -247,6 +266,9 @@
                 r.runLines.length ? '执行表行 ' + r.runLines.join('、') : '',
                 r.batch ? '批次 ' + r.batch : '',
                 r.evidence,
+                r.duplicateRuns
+                  ? audit.duplicateRunNotes(r.duplicateRuns)
+                  : r.runLines.length > 1 ? '快照未记录重复执行明细' : '',
                 r.revision ? '用例路径 ' + r.revision : '',
                 r.resultRevision && r.resultRevision !== r.revision
                   ? '执行路径 ' + r.resultRevision

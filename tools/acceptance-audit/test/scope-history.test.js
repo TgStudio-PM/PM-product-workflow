@@ -95,6 +95,30 @@ test('状态未变的未完成用例继续出现在交接清单，已验通过�
   assert.match(handoff, /C5.*本轮待续验.*未执行/);
   assert.doesNotMatch(handoff, /\| C1 \|/);
 });
+test('两方反馈均可随快照接力，重排执行记录不算反馈改变', () => {
+  const a = tables('A'), b = tables('B');
+  a.runs += '\nC2,A,passed,前端详情通过,step-3,frontend';
+  b.runs += '\nC2,B,passed,前端详情通过,step-3,frontend';
+  const [header, ...rows] = b.runs.split('\n');
+  b.runs = [header, ...rows.reverse()].join('\n');
+  const before = snap(a, 'A');
+  const compare = (old, current) => History.compare(old, snap(current, 'B'));
+  const details = (report) => report.entries.find((e) => e.type === 'cases' && e.id === 'C2');
+  const same = compare(before, b);
+  assert.equal(same.changed, 0);
+  assert.equal(details(same).carryForward, '本轮待续验');
+  assert.match(History.markdown(same), /C2.*批次 frontend.*执行路径 step-3 · 前端详情通过/);
+  b.runs = b.runs.replace('候选实测', '接收环境详情仍失败');
+  const changed = compare(before, b);
+  assert.deepEqual(details(changed).changes, ['重复执行明细变化']);
+  assert.match(History.markdown(changed), /C2.*批次 frontend.*接收环境详情仍失败/);
+  const legacy = structuredClone(before);
+  delete legacy.cases[1].duplicateRuns;
+  assert.equal(details(compare(legacy, b)).carryForward, '本轮待续验');
+  assert.match(History.side(legacy.cases.slice(1), 'cases'), /快照未记录重复执行明细/);
+  before.cases[1].duplicateRuns[0].line = 99;
+  assert.throws(() => History.validate(before), /重复执行明细无效/);
+});
 test('错误的文件类型、负行号及伪造结构拒绝，原始数据不变', () => {
   const a = snap(tables(), 'A'),
     orig = JSON.stringify(a);

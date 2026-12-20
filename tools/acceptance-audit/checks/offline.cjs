@@ -127,6 +127,25 @@ async function run(engine) {
         assert.equal(await page.locator('#compareRows tr').count(), 1);
         assert.match(await detail.innerText(), /本版另批证据待核对 · 路径版本不同或缺失/);
       }
+      await page.locator('#clearEvidence').click();
+      await page.locator('#runs').setInputFiles({
+        name: 'runs.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.runs +
+          '\nC-04,v1.2,failed,接收环境详情失败,new-path,receipt-feedback'),
+      });
+      await page.getByRole('button', { name: '检查文件' }).click();
+      await trace.fill('receipt-feedback');
+      const feedback = /批次 detail-review-batch · 执行路径 old-path.*失败 · 批次 receipt-feedback · 执行路径 new-path · 接收环境详情失败/;
+      const feedbackTrace = page.locator('#traceRows tr').filter({ hasText: 'receipt-feedback' });
+      await feedbackTrace.waitFor();
+      assert.match(await feedbackTrace.textContent(), feedback);
+      await filter.selectOption('结论重复，待核对');
+      assert.match(await detail.textContent(), feedback);
+      const feedbackScope = page.locator('#scopeRows tr').filter({ hasText: '用例 C-04' });
+      assert.match(await feedbackScope.textContent(), feedback);
+      assert.match(await download(page, '#save'), feedback);
+      const feedbackSnapshot = JSON.parse(await download(page, '#saveSnapshot'));
+      assert.deepEqual(feedbackSnapshot.cases.find((item) => item.id === 'C-04').duplicateRuns.map(
+        ({ runId }) => runId), ['detail-review-batch', 'receipt-feedback']);
     } finally {
       await fs.unlink(manifest);
       await fs.rmdir(folder);

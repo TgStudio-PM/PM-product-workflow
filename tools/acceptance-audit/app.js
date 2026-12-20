@@ -311,6 +311,7 @@ function showTrace() {
       t.evidence,
       t.state,
       t.runId || '',
+      AcceptanceAudit.duplicateRunNotes(t.duplicateRuns),
     ].some((value) => value.toLowerCase().includes(query))
   );
   el('traceCount').textContent =
@@ -331,7 +332,11 @@ function showTrace() {
         ],
         [t.caseId, t.scenario, t.caseLine ? '行 ' + t.caseLine : ''],
         [t.state, t.runLines.length ? '行 ' + t.runLines.join('、') : ''],
-        [t.evidence || '—', t.runId ? '批次 ' + t.runId : '', t.attachment?.detail],
+        [
+          AcceptanceAudit.duplicateRunNotes(t.duplicateRuns) || t.evidence || '—',
+          t.runId ? '批次 ' + t.runId : '',
+          t.attachment?.detail,
+        ],
         [t.otherVersions.join('、') || '—'],
       ];
       for (const column of columns)
@@ -367,6 +372,7 @@ function showComparison() {
       v.evidence,
       v.runId ? '批次 ' + v.runId : '',
       v.revision ? '执行路径 ' + v.revision : '',
+      AcceptanceAudit.duplicateRunNotes(v.duplicateRuns),
     ]
       .filter(Boolean)
       .join(' · ');
