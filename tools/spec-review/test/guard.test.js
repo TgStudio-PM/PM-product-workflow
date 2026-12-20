@@ -118,3 +118,29 @@ test('完整范围识别含转义分隔符的依据并保留原始行', () => {
   }
   assert.match(markdown({ ...review, checks: [{ ...c, searchIn: 'all' }] }), /仍有待移除表述.*4/);
 });
+
+test('正文核对区分注释、代码示例和可见文案', () => {
+  const before = '# [R1] 保存\n前轮文案。';
+  const after = [
+    '# [R1] 保存',
+    '本轮文案。',
+    '<!-- 历史草稿可保存',
+    '## [OLD] 备用条款',
+    '历史草稿可保存',
+    '-->',
+    '~~~md',
+    '<!-- 历史草稿可保存',
+    '~~~',
+  ].join('\n');
+  const data = { ...bundle, before, after, checks: [{ ...c, expect: 'absent', searchIn: 'requirement' }] };
+  const [finding] = evaluateChecks(data);
+  assert.equal(finding.after.matched, true);
+  assert.deepEqual(finding.after.ignored.map((hit) => [hit.line, hit.reason]), [
+    [3, 'Markdown 注释'], [5, 'Markdown 注释'], [8, '围栏示例'],
+  ]);
+  const [change] = validate(data);
+  assert.equal(change.key, 'id:R1');
+  const [full] = evaluateChecks({ ...data, checks: [{ ...data.checks[0], searchIn: 'all' }] });
+  assert.equal(full.after.matched, false);
+  assert.match(markdown(data), /范围外 · Markdown 注释 · L5/);
+});

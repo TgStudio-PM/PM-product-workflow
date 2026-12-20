@@ -24,6 +24,7 @@
     },
   ];
   const states = ['待核对', '需修改', '已处理', '接受变更'];
+  const commentReason = 'Markdown 注释';
   function cells(line) {
     const text = line.trim();
     if (!text.includes('|')) return null;
@@ -45,12 +46,16 @@
   }
 
   // Extract the workflow's 编号 / 规则 tables even when prose surrounds a table.
-  function rulesInBody(body, firstLine, parentPath) {
+  function rulesInBody(body, firstLine, parentPath, commentLines) {
     const prose = [],
       rows = [],
       excluded = {};
     let fence = null;
     for (let i = 0; i < body.length; i++) {
+      if (commentLines.has(firstLine + i)) {
+        excluded[firstLine + i] = commentReason;
+        continue;
+      }
       const line = body[i],
         marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (fence) {
@@ -97,7 +102,7 @@
       while (i + 1 < body.length) {
         const raw = body[i + 1],
           values = cells(raw);
-        if (!values || !raw.trim()) break;
+        if (!values || !raw.trim() || commentLines.has(firstLine + i + 1)) break;
         i++;
         const n = firstLine + i;
         if (values.length !== names.length) throw Error('第 ' + n + ' 行的规则表列数与表头不同');
@@ -126,7 +131,7 @@
     while (prose.length && !prose.at(-1).trim()) prose.pop();
     return { prose: prose.join('\n'), rows, excluded };
   }
-  function parse(text) {
+  function parse(text, { includeComments = false } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw Error('请提供有正文的 Markdown');
     const lines = text
       .replace(/^\uFEFF/, '')
@@ -134,11 +139,13 @@
       .split('\n');
     const sections = [],
       keys = new Set(),
-      parents = [];
+      parents = [],
+      commentLines = new Set();
     let heading = null,
       body = [],
       start = 1,
-      fence = null;
+      fence = null,
+      comment = false;
     function add(section) {
       if (keys.has(section.key))
         throw Error('第 ' + section.start + ' 行与前文条款重名或编号重复，请补充唯一的 [编号]。');
@@ -146,12 +153,12 @@
       sections.push(section);
     }
     function finish(end) {
-      if (!heading && !body.some((s) => s.trim())) return;
+      if (!heading && !body.some((s, i) => s.trim() && !commentLines.has(start + i))) return;
       const key = heading?.key || '@preamble',
         title = heading?.title || '文档前言';
       while (body.length && !body.at(-1).trim()) body.pop();
       const path = heading?.path || [];
-      const extracted = rulesInBody(body, start + (heading ? 1 : 0), path);
+      const extracted = rulesInBody(body, start + (heading ? 1 : 0), path, commentLines);
       add({
         key,
         title,
@@ -176,6 +183,13 @@
           !marker[2].trim()
         )
           fence = null;
+        continue;
+      }
+      if (!includeComments && (comment || /^ {0,3}<!--/.test(line))) {
+        const close = line.indexOf('-->');
+        comment = close < 0;
+        if (comment || !line.slice(close + 3).trim()) commentLines.add(i + 1);
+        body.push(line);
         continue;
       }
       if (marker) {
@@ -224,10 +238,10 @@
     }
     return rules;
   }
-  function compare(before, after, rules = defaultRules) {
+  function compare(before, after, rules = defaultRules, options = {}) {
     checkRules(rules);
-    const oldList = parse(before),
-      newList = parse(after);
+    const oldList = parse(before, options),
+      newList = parse(after, options);
     const old = new Map(oldList.map((s) => [s.key, s]));
     const current = new Map(newList.map((s) => [s.key, s]));
     const changes = [];
@@ -242,7 +256,16 @@
         JSON.stringify(a.path) === JSON.stringify(b.path)
       )
         continue;
-      const text = [a?.title, a?.body, b?.title, b?.body].join('\n').toLowerCase();
+      const text = [a, b]
+        .filter(Boolean)
+        .flatMap((section) => [
+          section.title,
+          ...section.body.split('\n').filter(
+            (_, i) => section.bodyExclusions?.[section.bodyStart + i] !== commentReason
+          ),
+        ])
+        .join('\n')
+        .toLowerCase();
       const impacts = rules
         .map((r) => ({
           area: r.area,
@@ -280,7 +303,7 @@
     }
     for (const row of diff.compareLines(change.before, change.after, { highlight: false })) {
       for (const side of ['before', 'after']) {
-        if (row[side])
+        if (row[side] && change[side]?.bodyExclusions?.[row[side].line] !== commentReason)
           observations.push({
             side,
             line: row[side].line,
@@ -413,9 +436,17 @@
     const changes = compare(bundle.before, bundle.after, bundle.rules);
     const byKey = new Map(changes.map((c) => [c.key, c]));
     const seen = new Set();
+    let historicalKeys;
     for (const d of bundle.decisions) {
-      if (!validDecision(d) || !byKey.has(d.key) || seen.has(d.key))
+      if (!validDecision(d) || seen.has(d.key))
         throw Error('处置记录无效、重复或不属于当前差异');
+      if (!byKey.has(d.key)) {
+        // Keep decisions from older exports that treated comment drafts as changes.
+        historicalKeys ??= new Set(
+          compare(bundle.before, bundle.after, bundle.rules, { includeComments: true }).map((c) => c.key)
+        );
+        if (!historicalKeys.has(d.key)) throw Error('处置记录无效、重复或不属于当前差异');
+      }
       seen.add(d.key);
     }
     return changes;
