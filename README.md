@@ -1,6 +1,6 @@
 # PM-product-workflow
 
-[简体中文](README.md) | [English](README.en.md)
+**简体中文** | [English](./README.en.md)
 
 **面向政务与复杂 B 端产品经理、Coding Agent 与开发者的桌面 Web 原型开发和持续迭代工作流。**
 
