@@ -85,6 +85,10 @@ def _unique_profile_object(pairs: list[tuple[str, object]]) -> dict[str, object]
     return result
 
 
+def _covered_by_allowlist(relative: PurePosixPath, included: set[PurePosixPath]) -> bool:
+    return relative in included or any(parent in included for parent in relative.parents)
+
+
 def _load_profile(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_profile_object)
@@ -114,11 +118,11 @@ def _load_profile(path: Path) -> dict:
             raise PackageError(f"PROFILE-08 {key} contains duplicate paths")
     entry = _safe_relative(data.get("entry"), "entry")
     required_paths = parsed_paths["required"] + [entry]
-    include_paths = parsed_paths["include"]
+    include_paths = set(parsed_paths["include"])
     uncovered = sorted({
         required.as_posix()
         for required in required_paths
-        if not any(required == inc or inc in required.parents for inc in include_paths)
+        if not _covered_by_allowlist(required, include_paths)
     })
     if uncovered:
         raise PackageError(
@@ -167,6 +171,7 @@ def _check_file_tree(paths: Iterable[str], error: str) -> None:
 
 def _collect_files(root: Path, profile: dict) -> dict[str, bytes]:
     included = [_safe_relative(raw, "include") for raw in profile["include"]]
+    included_paths = set(included)
     declared = {
         rel.as_posix(): rel
         for raw in profile["required"] + [profile["entry"]] + profile.get("pages", [])
@@ -174,7 +179,7 @@ def _collect_files(root: Path, profile: dict) -> dict[str, bytes]:
     }
     missing = sorted(
         name for name, rel in declared.items()
-        if not any(rel == inc or inc in rel.parents for inc in included)
+        if not _covered_by_allowlist(rel, included_paths)
         or not _walk_entry(root, rel).is_file()
     )
     if missing:
@@ -184,8 +189,7 @@ def _collect_files(root: Path, profile: dict) -> dict[str, bytes]:
         )
     files: dict[str, bytes] = {}
     folded: set[str] = set()
-    for raw in profile["include"]:
-        rel = _safe_relative(raw, "include")
+    for rel in included:
         source = _walk_entry(root, rel)
         if not source.exists():
             continue
@@ -215,12 +219,7 @@ def _collect_files(root: Path, profile: dict) -> dict[str, bytes]:
                     f"(archive_name={json.dumps(archive_name, ensure_ascii=True)}; "
                     f"error_type={type(exc).__name__})"
                 ) from None
-    missing = sorted({
-        rel.as_posix()
-        for raw in profile["required"] + [profile["entry"]] + profile.get("pages", [])
-        for rel in [_safe_relative(raw, "required")]
-        if rel.as_posix() not in files
-    })
+    missing = sorted(declared.keys() - files.keys())
     if missing:
         raise PackageError(
             "SOURCE-05 required file, entry, or page is missing from allowlisted files"

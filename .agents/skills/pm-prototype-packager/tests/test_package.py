@@ -346,7 +346,7 @@ class PackageTests(unittest.TestCase):
         self.profile(
             "frontend-source",
             ["src"],
-            ["z-missing.md", "a-missing.md"],
+            ["z-missing.md", "src-copy/a-missing.md"],
             "z-missing.md",
         )
         stderr = io.StringIO()
@@ -362,7 +362,7 @@ class PackageTests(unittest.TestCase):
         collect_files.assert_not_called()
         self.assertIn(
             'PROFILE-09 required files and entry must be covered by include '
-            '(uncovered_count=2; uncovered_paths=["a-missing.md", "z-missing.md"])',
+            '(uncovered_count=2; uncovered_paths=["src-copy/a-missing.md", "z-missing.md"])',
             message,
         )
         self.assertNotIn(str(self.source), message)
