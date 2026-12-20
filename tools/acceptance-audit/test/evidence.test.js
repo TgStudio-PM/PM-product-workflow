@@ -73,6 +73,20 @@ test('同版两批证据分开核对，快照保留未提交批次及其原始�
   assert.match(markdown(report), /其他批次待核对 1 条/);
   assert.match(history.side([second], 'cases'), /其他批次待核对/);
 
+  const partial = history.snapshot(f.sources, report);
+  const tableOnly = history.snapshot(f.sources, original);
+  const reopened = history.compare(partial, tableOnly);
+  const detail = reopened.entries.find((entry) => entry.type === 'cases' && entry.id === 'C2');
+  assert.ok(detail.changes.includes('本轮待核对证据包'));
+  assert.ok(!detail.changes.includes('本轮通过依据符合诊断条件'));
+  assert.match(history.markdown(reopened), /C2.*仅按执行表计入通过.*附件 未核对证据包/);
+  assert.match(markdown(original), /其中 2 条仅核对执行表，证据包待核对/);
+
+  const stillMissing = history.compare(tableOnly, tableOnly);
+  assert.equal(stillMissing.changed, 0);
+  assert.equal(stillMissing.carriedForward, 2);
+  assert.match(history.markdown(stillMissing), /C2.*本轮待核对证据包/);
+
   f.files.delete(f.shot);
   const withBrokenShot = await verify(original, f.read);
   assert.equal(withBrokenShot.attachments.failed, 1);
@@ -136,6 +150,7 @@ test('同版可按批次同时匹配，批次内同名画面独立读取', async
   });
   assert.equal(result.evidenced, 2);
   assert.deepEqual(result.issues, []);
+  assert.doesNotMatch(markdown(result), /仅核对执行表，证据包待核对/);
 
   second.files.delete(second.shot);
   const incomplete = await verify(original, [first.read, second.read]);

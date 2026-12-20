@@ -128,6 +128,21 @@ async function run(engine) {
         assert.match(await detail.innerText(), /本版另批证据待核对 · 路径版本不同或缺失/);
       }
       await page.locator('#clearEvidence').click();
+      await page.locator('#requirements').setInputFiles({
+        name: 'requirements.csv', mimeType: 'text/csv',
+        buffer: Buffer.from(csv.requirements.replace('v1.1', 'v1.2')),
+      });
+      await page.getByRole('button', { name: '检查文件' }).click();
+      await page.locator('#metrics small').filter({ hasText: '其中 1 条仅核对执行表' }).waitFor();
+      assert.match(await changed.textContent(), /本轮待核对证据包.*仅按执行表计入通过/);
+      const unchecked = await download(page, '#saveSnapshot');
+      await page.locator('#previousSnapshot').setInputFiles({
+        name: 'unchecked.json', mimeType: 'application/json', buffer: Buffer.from(unchecked),
+      });
+      await page.getByRole('button', { name: '检查文件' }).click();
+      await page.locator('#scopeNote').filter({ hasText: 'v1.2 → v1.2' }).waitFor();
+      assert.match(await changed.textContent(), /本轮待核对证据包/);
+      assert.match(await download(page, '#save'), /C-03.*本轮待核对证据包/);
       await page.locator('#runs').setInputFiles({
         name: 'runs.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.runs +
           '\nC-04,v1.2,failed,接收环境详情失败,new-path,receipt-feedback'),
