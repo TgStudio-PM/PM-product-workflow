@@ -30,8 +30,8 @@
 
 ## 工作流资源
 
-- 调研交接时，可以给同事一份可编辑的判断副本。对方可沿原引文、所引材料全文和历史结论继续评审。[需求调研笔记](https://github.com/TgStudio-PM/pm-research-notebook/releases/tag/v0.5.0)
-- 开发交回后，可以在候选版重跑业务路径。需要暂停验收时，先保存停止时的证据包。重开工作台后可用该包继续尚未开始的版本和用例。汇总验收时保留每批执行行的批次号及对应证据目录。[原型路径复验](https://github.com/TgStudio-PM/pm-journey-check/releases/tag/v0.6.0)
+- 调研交接时，发出可编辑的判断副本。收到同事回传的 JSON 后，展开对照，核对判断与引文再勾选合入。已确认且已编号的判断可导出为 BUSINESS_RULES.md，交给条款变更评审对照两版。[需求调研笔记](https://github.com/TgStudio-PM/pm-research-notebook/releases/tag/v0.7.0)
+- 开发交回后，在候选版重跑业务路径。验收列表筛选时，先等筛选完成，再核对当前页可见记录的数量。暂停验收时保存停止证据包，重开工作台后续跑尚未开始的版本和用例。汇总时保留各批执行行的批次号及对应证据目录。[原型路径复验](https://github.com/TgStudio-PM/pm-journey-check/releases/tag/v0.8.0)
 - 验收页面登记、实时导出和历史留档时，可用独立项目 [Lotshift 产线质检交班台](https://github.com/TgStudio-PM/lotshift-quality)的虚构工位演练。两轮复检后先留档再结单，接班人仍可核对交接时的件数与状态。解压[交班留档复验示例](https://github.com/TgStudio-PM/lotshift-quality/releases/download/v0.5.0/Lotshift-Archived-Handoff-Example.zip)，打开 `report.html` 可查看实际下载核对的步骤。
 - 需求复审时，用[条款变更评审](../../tools/spec-review/README.md)对照两版规则。交付时，用[验收数据诊断](../../tools/acceptance-audit/README.md)读取本轮 Excel 或 CSV 并定位缺项。两个工具均可单独打开。
 
