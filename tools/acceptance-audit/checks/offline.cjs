@@ -55,7 +55,9 @@ async function run(engine) {
     assert.match(second.sources.runs, /sample-acceptance\.xlsx \/ .+/);
     await page.locator('#inputMode').selectOption('csv');
     const csv = {
-      requirements: 'requirement_id,title,version,review_change\nR-02,管理员可导出逾期借阅,v1.1,修改',
+      requirements: 'requirement_id,title,version,review_change,review_disposition\n' +
+        'R-02,管理员可导出逾期借阅,v1.1,修改,\n' +
+        'R-03,核对跨馆续借条件,v1.2,,待核对',
       cases: 'case_id,requirement_id,scenario,case_revision\n' +
         'C-01,R-01,填写归还期限后提交,\nC-02,R-01,留空归还期限再提交,\n' +
         'C-03,R-02,筛选逾期后导出,export-path\nC-04,R-99,从历史记录打开借阅详情,new-path',
@@ -142,7 +144,11 @@ async function run(engine) {
       await page.getByRole('button', { name: '检查文件' }).click();
       await page.locator('#scopeNote').filter({ hasText: 'v1.2 → v1.2' }).waitFor();
       assert.match(await changed.textContent(), /本轮待核对证据包/);
-      assert.match(await download(page, '#save'), /C-03.*本轮待核对证据包/);
+      const pendingRequirement = page.locator('#scopeRows tr').filter({ hasText: '需求 R-03' });
+      assert.match(await pendingRequirement.innerText(), /本轮评审待处理/);
+      const handoff = await download(page, '#save');
+      assert.match(handoff, /C-03.*本轮待核对证据包/);
+      assert.match(handoff, /\| R-03 \| 本轮评审待处理 .*核对跨馆续借条件/);
       await page.locator('#runs').setInputFiles({
         name: 'runs.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.runs +
           '\nC-04,v1.2,failed,接收环境详情失败,new-path,receipt-feedback'),
@@ -189,6 +195,13 @@ async function run(engine) {
     }
     await selectColumns('delayed-before-demo.json', outdated);
     await page.waitForFunction(() => window.pendingColumns.has('delayed-before-demo.json'));
+    await page.getByRole('button', { name: '检查文件' }).click();
+    await page.waitForFunction(() => {
+      const status = document.getElementById('status').textContent;
+      return status.includes('匹配执行') || status.includes('列配置仍在读取');
+    });
+    assert.equal(await page.locator('#result').isVisible(), false, '列配置还未读完时生成了可导出的旧口径结果');
+    assert.match(await page.locator('#status').textContent(), /列配置仍在读取/);
     await page.locator('#demo').click();
     await page.evaluate(() => window.pendingColumns.get('delayed-before-demo.json')());
     await page.waitForFunction(() => window.finishedColumns.length === 1);
@@ -202,6 +215,16 @@ async function run(engine) {
     await page.locator('#mappingPanel > summary').click();
     const chosen = JSON.parse(await download(page, '#exportColumns'));
     assert.deepEqual(chosen, fresh);
+    await selectColumns('delayed-before-reset.json', outdated);
+    await page.waitForFunction(() => window.pendingColumns.has('delayed-before-reset.json'));
+    await page.locator('#resetColumns').click();
+    await page.getByRole('button', { name: '检查文件' }).click();
+    await page.locator('#result').waitFor();
+    await page.evaluate(() => window.pendingColumns.get('delayed-before-reset.json')());
+    await page.waitForFunction(() => window.finishedColumns.length === 3);
+    assert.equal(await page.locator('#result').isVisible(), true);
+    assert.match(await page.locator('#columnStatus').textContent(), /已恢复按标准列名检查/);
+    assert.match(await download(page, '#save'), /v1\.2/);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

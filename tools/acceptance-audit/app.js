@@ -198,7 +198,7 @@ function columnControls() {
       );
       select.value = Object.hasOwn(t.assign, field) ? String(t.assign[field]) : '';
       select.onchange = () => {
-        columnRevision++;
+        supersedeColumnImport();
         if (select.value === '') delete t.assign[field];
         else t.assign[field] = Number(select.value);
       };
@@ -207,9 +207,13 @@ function columnControls() {
     holder.append(box);
   }
 }
+function supersedeColumnImport() {
+  el('columnFile').value = '';
+  return ++columnRevision;
+}
 el('inspectColumns').onclick = async () => {
   const inputRevision = revision;
-  const request = ++columnRevision;
+  const request = supersedeColumnImport();
   const isCurrent = () => request === columnRevision && inputRevision === revision;
   try {
     const { data } = await inputs();
@@ -230,7 +234,7 @@ el('inspectColumns').onclick = async () => {
   }
 };
 el('resetColumns').onclick = () => {
-  columnRevision++;
+  supersedeColumnImport();
   columnProfile = null;
   columnControls();
   invalidate();
@@ -409,7 +413,7 @@ function showScope() {
     cmp.changed +
     ' 个编号有变化或待核对，另有 ' +
     cmp.carriedForward +
-    ' 个状态未变但仍待续验或补证的用例。上轮源表　' +
+    ' 个状态未变但仍需处理的需求或用例。上轮源表　' +
     AcceptanceAudit.sourceNote(cmp.beforeSources) +
     '。本轮源表　' +
     AcceptanceAudit.sourceNote(cmp.afterSources) +
@@ -494,6 +498,10 @@ function render(checked, source, data) {
 el('inputs').onsubmit = async (event) => {
   event.preventDefault();
   invalidate();
+  if (el('columnFile').files.length) {
+    el('status').textContent = '列配置仍在读取，请完成确认后重新检查。';
+    return;
+  }
   const request = revision;
   try {
     const { data, source } = await inputs();
