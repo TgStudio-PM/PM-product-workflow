@@ -157,3 +157,30 @@ test('执行结论仍通过但需求版本过期时，用例出现在两轮差�
   }
   assert.match(History.side(legacy.cases.slice(0, 1), 'cases'), /快照未记录依据状态/);
 });
+test('未处理的需求在同版补验清单持续出现，即使尚未建立用例', () => {
+  const data = tables();
+  data.requirements =
+    'requirement_id,title,source_status,version,review_disposition\n' +
+    '01,归还,已确认,A,接受变更\n02,续借,已确认,A,已处理\n' +
+    '03,替代校验方案,已确认,A,待核对\n' +
+    '04,补充说明,待确认,A,\n' +
+    '05,查收范围,已确认,older,';
+  const first = snap(data, 'A');
+  const next = snap(data, 'A');
+  const result = History.compare(first, next);
+  const carriedRequirements = (view) => view.entries
+    .filter((entry) => entry.type === 'requirements' && entry.carryForward)
+    .map(({ id, carryForward }) => [id, carryForward]);
+  assert.equal(result.changed, 0);
+  assert.deepEqual(carriedRequirements(result), [
+    ['03', '本轮评审待处理'],
+    ['04', '需求状态待核对'],
+    ['05', '需求版本不匹配'],
+  ]);
+  const handoff = History.markdown(result);
+  assert.match(handoff, /\| 03 \| 本轮评审待处理 .*替代校验方案/);
+  assert.doesNotMatch(handoff, /\| 01 \|/);
+  data.requirements = data.requirements.replace('A,待核对', 'A,已处理');
+  const resolved = History.compare(next, snap(data, 'A'));
+  assert.deepEqual(carriedRequirements(resolved).map(([id]) => id), ['04', '05']);
+});

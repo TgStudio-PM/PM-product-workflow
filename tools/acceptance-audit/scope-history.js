@@ -221,9 +221,15 @@
           }
         }
         let carryForward = '';
-        if (type === 'cases' && !changes.length) {
+        if (!changes.length) {
           const current = now[0];
-          if (current.state !== '通过') carryForward = '本轮待续验';
+          if (type === 'requirements') {
+            carryForward = [
+              current.sourceVersion !== null && current.sourceVersion !== after.version && '需求版本不匹配',
+              audit.sourceNeedsConfirmation(current.status) && '需求状态待核对',
+              audit.reviewNeedsFollowup(current.reviewDisposition) && '本轮评审待处理',
+            ].filter(Boolean).join('、');
+          } else if (current.state !== '通过') carryForward = '本轮待续验';
           else if (current.evidenced !== true) carryForward = '本轮通过依据待核对';
           else if (current.attachment === 'unchecked') carryForward = '本轮待核对证据包';
         }
@@ -322,7 +328,7 @@
         result.changed +
         ' 个，另有 ' +
         result.carriedForward +
-        ' 个状态未变但仍待续验或补证的用例。',
+        ' 个状态未变但仍需处理的需求或用例。',
       '',
       '上轮源表　' + cell(audit.sourceNote(result.beforeSources)),
       '',

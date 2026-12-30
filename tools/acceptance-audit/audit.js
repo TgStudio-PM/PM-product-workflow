@@ -141,6 +141,11 @@
     return map;
   }
 
+  const confirmed = new Set(['confirmed', '已确认', 'confirmed（已确认）', 'confirmed(已确认)']);
+  const resolvedReview = new Set(['已处理', '接受变更']);
+  const sourceNeedsConfirmation = (status) => Boolean(status) && !confirmed.has(status.toLowerCase());
+  const reviewNeedsFollowup = (disposition) => Boolean(disposition) && !resolvedReview.has(disposition);
+
   function audit(sources, target, compareTo = '') {
     const version = target.trim();
     if (!version) throw Error('请填写本轮验收版本');
@@ -171,15 +176,11 @@
     const selected = tables.runs.filter((row) => row.version === version);
     const runs = group(selected, 'case_id');
     const byReq = group(tables.cases, 'requirement_id');
-    const confirmed = new Set(['confirmed', '已确认', 'confirmed（已确认）', 'confirmed(已确认)']);
-    const resolvedReview = new Set(['已处理', '接受变更']);
-    const reviewNeedsFollowup = (row) =>
-      Boolean(row.review_disposition) && !resolvedReview.has(row.review_disposition);
     const usableBaseline = (row) =>
       Boolean(row.title) &&
       (row.version === undefined || row.version === version) &&
-      (!row.source_status || confirmed.has(row.source_status.toLowerCase())) &&
-      !reviewNeedsFollowup(row);
+      !sourceNeedsConfirmation(row.source_status) &&
+      !reviewNeedsFollowup(row.review_disposition);
     let covered = 0,
       evidenced = 0;
     const evidencedLines = new Set();
@@ -205,7 +206,7 @@
           row.requirement_id,
           '需求表版本为「' + (row.version || '空') + '」，请核对本轮版本 ' + version + '。'
         );
-      if (row.source_status && !confirmed.has(row.source_status.toLowerCase()))
+      if (sourceNeedsConfirmation(row.source_status))
         flag(
           '需求状态待核对',
           'requirements',
@@ -213,7 +214,7 @@
           row.requirement_id,
           '来源状态为「' + row.source_status + '」，请负责人确认本轮验收范围。'
         );
-      if (reviewNeedsFollowup(row))
+      if (reviewNeedsFollowup(row.review_disposition))
         flag(
           '本轮评审待处理',
           'requirements',
@@ -581,7 +582,10 @@
     }
     return out.join('\n');
   }
-  const api = { audit, markdown, sourceNote, uncheckedEvidenceNote, duplicateRunNotes, readCSV, readTable, canonicalName, headers };
+  const api = {
+    audit, markdown, sourceNote, uncheckedEvidenceNote, duplicateRunNotes, readCSV, readTable,
+    canonicalName, headers, sourceNeedsConfirmation, reviewNeedsFollowup,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.AcceptanceAudit = api;
 })();
