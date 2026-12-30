@@ -449,8 +449,43 @@
       }
       seen.add(d.key);
     }
+    if (bundle.priorDecisions !== undefined) {
+      if (!Array.isArray(bundle.priorDecisions)) throw Error('前轮处置参考格式有误');
+      const priorKeys = new Set();
+      for (const d of bundle.priorDecisions) {
+        if (!validDecision(d) || !byKey.has(d.key) || !d.key.startsWith('id:') ||
+            priorKeys.has(d.key) || typeof d.fromLabel !== 'string' || !d.fromLabel.trim())
+          throw Error('前轮处置参考无效、重复或不属于当前差异');
+        priorKeys.add(d.key);
+      }
+    }
     return changes;
   }
+
+  function continueReview(previous, next) {
+    const oldChanges = validate(previous);
+    const currentChanges = validate(next);
+    const normalize = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    if (normalize(next.before) !== normalize(previous.before))
+      throw Error('续审需保留原评审的基线正文；更换基线请开始新对照。');
+    if (next.afterLabel.trim() === previous.afterLabel.trim())
+      throw Error('请为新候选填写与上一轮不同的版本名称。');
+    const previousKeys = new Set(oldChanges.map(({ key }) => key));
+    const notes = new Map((previous.priorDecisions || []).map((d) => [d.key, d]));
+    for (const { key, state, owner, note } of previous.decisions) {
+      if (previousKeys.has(key) && (state !== '待核对' || owner.trim() || note.trim()))
+        notes.set(key, { key, state, owner, note, fromLabel: previous.afterLabel });
+    }
+    const currentKeys = new Set(currentChanges.map(({ key }) => key));
+    const priorDecisions = [...notes.values()].filter(d => d.key.startsWith('id:') && currentKeys.has(d.key));
+    return {
+      ...next,
+      decisions: [],
+      ...(previous.checks?.length ? { checks: structuredClone(previous.checks) } : {}),
+      ...(priorDecisions.length ? { priorDecisions } : {}),
+    };
+  }
+
   function markdown(bundle) {
     const changes = validate(bundle);
     const clean = (value) =>
@@ -469,6 +504,7 @@
       '',
     ];
     const byKey = new Map(bundle.decisions.map((d) => [d.key, d]));
+    const prior = new Map((bundle.priorDecisions || []).map((d) => [d.key, d]));
     if (bundle.provenance) {
       out.push(
         '基线提交　' +
@@ -490,6 +526,14 @@
         '处置依据或下一步　' + clean(d?.note || '待补充'),
         ''
       );
+      const previous = prior.get(c.key);
+      if (previous) {
+        out.push(
+          '前轮参考（' + clean(previous.fromLabel) + '）　' + previous.state +
+            '　负责人　' + clean(previous.owner || '待定') + '　依据　' + clean(previous.note || '待补充'),
+          ''
+        );
+      }
       for (const [name, s] of [
         ['基线', c.before],
         ['本版', c.after],
@@ -629,6 +673,7 @@
     checkRules,
     compare,
     validate,
+    continueReview,
     markdown,
     requirementsCSV,
     validateChecks,

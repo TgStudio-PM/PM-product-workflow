@@ -51,6 +51,7 @@
           </details>
           <div class="actions">
             <button>开始对照</button
+            ><button id="continueReview" class="secondary" type="submit" hidden>沿原基线续审</button
             ><button id="demo" type="button" class="secondary">体验印样评审示例</button>
           </div>
         </form>
@@ -78,6 +79,7 @@
             <p id="diffNote"></p>
             <h3>影响核对</h3>
             <ul id="impacts"></ul>
+            <p id="priorDecision" hidden></p>
             <form id="resolve">
               <div class="versions">
                 <label>处置状态<select id="state"></select></label
