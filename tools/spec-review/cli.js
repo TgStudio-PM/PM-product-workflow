@@ -183,13 +183,13 @@ async function main(argv) {
     }
   }
   Review.validate(bundle);
+  const csv = opts.format === 'csv' ? Review.requirementsCSV(bundle, opts['delivery-version']) : null;
   const result =
     opts.format === 'bundle'
       ? JSON.stringify(bundle, null, 2) + '\n'
-      : opts.format === 'csv'
-        ? Review.requirementsCSV(bundle, opts['delivery-version']).text
-        : Review.markdown(bundle);
+      : csv?.text ?? Review.markdown(bundle);
   await output(opts.out, result, opts.replace, inputs);
+  if (csv?.notice) console.error(csv.notice);
 }
 if (require.main === module)
   main(process.argv.slice(2)).catch((error) => {

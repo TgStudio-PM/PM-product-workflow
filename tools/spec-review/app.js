@@ -295,7 +295,7 @@ el('requirements').onclick = () => {
   try {
     const file = SpecReview.requirementsCSV(bundle, el('deliveryVersion').value);
     download('requirements.csv', file.text, 'text/csv;charset=utf-8');
-    status('已导出本版全部 ' + file.count + ' 条带编号需求，包含未变化条款，可用于关联验收用例。');
+    status('已导出本版全部 ' + file.count + ' 条带编号需求，包含未变化条款，可用于关联验收用例。' + file.notice);
   } catch (error) {
     status(error.message);
   }

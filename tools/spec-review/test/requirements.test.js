@@ -15,6 +15,26 @@ test('整个本版的稳定编号被导出，保持 BOM、转义和原文行号'
   assert.doesNotMatch(requirementsCSV({ ...bundle, after: before }).text, /review_disposition/);
 });
 
+test('移除处置保留在评审，不混入本版需求 CSV', () => {
+  const { markdown } = require('../review');
+  const removal = {
+    ...bundle,
+    before: before + '\n## [OLD] 打印印样\n打开打印窗口。',
+    after: before,
+  };
+  const csv = requirementsCSV(removal);
+  assert.equal(csv.count, 1);
+  assert.doesNotMatch(csv.text, /OLD|review_disposition/);
+  assert.match(csv.notice, /1 项编号条款移除待处理/);
+  assert.match(markdown(removal), /打印印样/);
+  const withDecision = (state) => ({ ...removal, decisions: [{
+    key: 'id:OLD', state, owner: '评审人', note: '先核对替代操作',
+  }] });
+  assert.match(requirementsCSV(withDecision('需修改')).notice, /移除待处理/);
+  assert.equal(requirementsCSV(withDecision('接受变更')).notice, '');
+  assert.equal(requirementsCSV(withDecision('已处理')).text, csv.text);
+});
+
 test('本轮待处理的规则可追溯至验收及接续快照', () => {
   const { audit, markdown, readTable } = require('../../acceptance-audit/audit');
   const history = require('../../acceptance-audit/scope-history');

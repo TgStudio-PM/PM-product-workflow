@@ -66,6 +66,14 @@ async function run(engine) {
       next.map((r) => [r.requirement_id, r.review_disposition, r.review_change]),
       [['R2', '待核对', '新增']]
     );
+    assert.match(await page.locator('#status').innerText(), /1 项编号条款移除待处理/);
+    await page.locator('#list button').filter({ hasText: '移除 · 原样送审' }).click();
+    await page.locator('#state').selectOption('接受变更');
+    await page.locator('#owner').fill('评审人');
+    await page.locator('#note').fill('确认该条款退出本版');
+    await page.getByRole('button', { name: '保存本条处置' }).click();
+    assert.doesNotMatch(await download(page, '#requirements'), /R1/);
+    assert.doesNotMatch(await page.locator('#status').innerText(), /移除待处理/);
 
     await page.locator('#setup > summary').click();
     await page.locator('#afterLabel').fill('签发候选版');

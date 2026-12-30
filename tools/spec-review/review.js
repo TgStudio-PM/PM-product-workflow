@@ -586,6 +586,10 @@
     };
     const decisions = new Map(bundle.decisions.map(({ key, state }) => [key, state]));
     const changesByKey = new Map(changes.map((change) => [change.key, change.kind]));
+    const pendingRemovals = changes.filter(({ key, kind }) =>
+      kind === '移除' && key.startsWith('id:') &&
+      !['已处理', '接受变更'].includes(decisions.get(key))
+    );
     const includeReview = sections.some((section) => changesByKey.has(section.key));
     const header = ['requirement_id', 'title', 'source_line', 'version', 'source_status'];
     if (includeReview) header.push('review_disposition', 'review_change');
@@ -613,6 +617,9 @@
     return {
       count: sections.length,
       text: '\uFEFF' + [header, ...rows].map((row) => row.map(fields).join(',')).join('\r\n') + '\r\n',
+      notice: pendingRemovals.length
+        ? '另有 ' + pendingRemovals.length + ' 项编号条款移除待处理，请随 CSV 一并交接本轮 Markdown 或评审 JSON。'
+        : '',
     };
   }
   const api = {
