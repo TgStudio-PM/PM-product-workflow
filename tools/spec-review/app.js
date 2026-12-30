@@ -156,6 +156,12 @@ function render() {
   );
   if (!c.impacts.length) el('impacts').textContent = '未命中核对词，请人工核对影响。';
   const d = decision(c.key);
+  const prior = bundle.priorDecisions?.find((item) => item.key === c.key);
+  el('priorDecision').hidden = !prior;
+  el('priorDecision').textContent = prior
+    ? '前轮参考（' + prior.fromLabel + '） · ' + prior.state +
+      ' · 负责人 ' + (prior.owner || '待定') + ' · ' + (prior.note || '待补充')
+    : '';
   el('state').value = d.state;
   el('owner').value = d.owner;
   el('note').value = d.note;
@@ -177,6 +183,7 @@ function activate(next, keepFileLabels = false) {
   )
     return;
   bundle = next;
+  el('continueReview').hidden = false;
   changes = nextChanges;
   selected = '';
   unsaved = false;
@@ -210,7 +217,20 @@ el('compare').onsubmit = (event) => {
     const rules = el('rules').value.trim()
       ? JSON.parse(el('rules').value)
       : SpecReview.defaultRules;
-    activate(fresh(data, rules), true);
+    const next = fresh(data, rules);
+    const followup = event.submitter?.id === 'continueReview';
+    if (!followup) {
+      activate(next, true);
+      return;
+    }
+    if (!canLeave()) return;
+    const continued = SpecReview.continueReview(bundle, next);
+    activate(continued, true);
+    if (bundle === continued) {
+      unsaved = true;
+      status('已开始续审，带入 ' + (continued.priorDecisions?.length || 0) +
+        ' 条前轮处置参考。请记录本轮处置并保存评审 JSON。');
+    }
   } catch (e) {
     status(e.message);
   }
@@ -295,7 +315,7 @@ el('requirements').onclick = () => {
   try {
     const file = SpecReview.requirementsCSV(bundle, el('deliveryVersion').value);
     download('requirements.csv', file.text, 'text/csv;charset=utf-8');
-    status('已导出本版全部 ' + file.count + ' 条带编号需求，包含未变化条款，可用于关联验收用例。');
+    status('已导出本版全部 ' + file.count + ' 条带编号需求，包含未变化条款，可用于关联验收用例。' + file.notice);
   } catch (error) {
     status(error.message);
   }

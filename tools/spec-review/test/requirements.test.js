@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'),
   assert = require('node:assert/strict');
-const { requirementsCSV, validate } = require('../review');
+const { continueReview, markdown, requirementsCSV, validate } = require('../review');
 const before = '# 规则\n## [R1] 未变化';
 const after = before + '\n## [R2] 含有,逗号与"引号"\n\n# 附录';
 const bundle = { schema: 1, before, after, beforeLabel: 'v1', afterLabel: 'v2', decisions: [] };
@@ -13,6 +13,61 @@ test('整个本版的稳定编号被导出，保持 BOM、转义和原文行号'
   assert.ok(r.text.includes('"R1","未变化","2","v2","",""'));
   assert.ok(r.text.includes('"R2","含有,逗号与""引号""","3","v2","","待核对","新增"'));
   assert.doesNotMatch(requirementsCSV({ ...bundle, after: before }).text, /review_disposition/);
+});
+
+test('移除处置保留在评审，不混入本版需求 CSV', () => {
+  const removal = {
+    ...bundle,
+    before: before + '\n## [OLD] 打印印样\n打开打印窗口。',
+    after: before,
+  };
+  const csv = requirementsCSV(removal);
+  assert.equal(csv.count, 1);
+  assert.doesNotMatch(csv.text, /OLD|review_disposition/);
+  assert.match(csv.notice, /1 项编号条款移除待处理/);
+  assert.match(markdown(removal), /打印印样/);
+  const withDecision = (state) => ({ ...removal, decisions: [{
+    key: 'id:OLD', state, owner: '评审人', note: '先核对替代操作',
+  }] });
+  assert.match(requirementsCSV(withDecision('需修改')).notice, /移除待处理/);
+  assert.equal(requirementsCSV(withDecision('接受变更')).notice, '');
+  assert.equal(requirementsCSV(withDecision('已处理')).text, csv.text);
+});
+
+test('同一基线续审只带入历史参考，已接受的旧结论不计入新候选', () => {
+  const baseline = '## [FILTER] 筛选\n按区域\n\n## [PRINT] 打印\n打开打印窗口\n\n## [SIZE] 尺寸\n固定宽度';
+  const candidate = baseline.replace('按区域', '按两个区域').replace('## [PRINT] 打印\n打开打印窗口\n\n', '');
+  const previous = {
+    ...bundle, before: baseline, after: candidate, afterLabel: '候选 B',
+    checks: [{ id: 'filter', clauseId: 'FILTER', expect: 'present', phrase: '两个区域', basis: '已核对范围' }],
+    decisions: [
+      { key: 'id:FILTER', state: '接受变更', owner: '评审甲', note: '已接受两个区域' },
+      { key: 'id:PRINT', state: '需修改', owner: '评审乙', note: '先核对替代操作' },
+    ],
+  };
+  const next = {
+    ...bundle, before: baseline.replaceAll('\n', '\r\n'),
+    after: candidate.replace('固定宽度', '可选宽度'), afterLabel: '候选 C',
+  };
+  const continued = continueReview(previous, next);
+  assert.deepEqual(continued.decisions, []);
+  assert.deepEqual(continued.checks, previous.checks);
+  assert.notEqual(continued.checks, previous.checks);
+  assert.deepEqual(continued.priorDecisions.map(({ key, fromLabel }) => [key, fromLabel]), [
+    ['id:FILTER', '候选 B'], ['id:PRINT', '候选 B'],
+  ]);
+  const csv = requirementsCSV(continued);
+  assert.match(csv.text, /"FILTER".*"待核对","修改"/);
+  assert.match(csv.notice, /移除待处理/);
+  assert.match(markdown(continued), /前轮参考（候选 B）.*评审乙.*核对替代操作/);
+  assert.equal(continueReview(continued, { ...next, afterLabel: '候选 D' }).priorDecisions[1].fromLabel, '候选 B');
+  assert.equal(continueReview(continued, { ...next, after: baseline, afterLabel: '候选 D' }).priorDecisions, undefined);
+  assert.throws(() => continueReview(previous, { ...next, before: candidate }), /保留原评审的基线/);
+  assert.throws(() => continueReview(previous, { ...next, afterLabel: '候选 B' }), /不同的版本名称/);
+  assert.throws(() => validate({
+    ...continued,
+    priorDecisions: [...continued.priorDecisions, continued.priorDecisions[0]],
+  }), /前轮处置参考无效/);
 });
 
 test('本轮待处理的规则可追溯至验收及接续快照', () => {

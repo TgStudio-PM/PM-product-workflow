@@ -66,12 +66,31 @@ async function run(engine) {
       next.map((r) => [r.requirement_id, r.review_disposition, r.review_change]),
       [['R2', '待核对', '新增']]
     );
+    assert.match(await page.locator('#status').innerText(), /1 项编号条款移除待处理/);
+    await page.locator('#list button').filter({ hasText: '移除 · 原样送审' }).click();
+    await page.locator('#state').selectOption('接受变更');
+    await page.locator('#owner').fill('评审人');
+    await page.locator('#note').fill('确认该条款退出本版');
+    await page.getByRole('button', { name: '保存本条处置' }).click();
+    assert.doesNotMatch(await download(page, '#requirements'), /R1/);
+    assert.doesNotMatch(await page.locator('#status').innerText(), /移除待处理/);
 
     await page.locator('#setup > summary').click();
     await page.locator('#afterLabel').fill('签发候选版');
     await selectMarkdown('after', 'third-candidate.md', '## [R1] 原样送审\n预览后交审。');
-    await compare.click();
-    assert.equal(JSON.parse(await download(page, '#backup')).afterLabel, '签发候选版');
+    await page.getByRole('button', { name: '沿原基线续审' }).click();
+    const handoff = JSON.parse(await download(page, '#backup'));
+    assert.equal(handoff.afterLabel, '签发候选版');
+    assert.equal(handoff.priorDecisions[0].fromLabel, 'second-candidate.md');
+    assert.deepEqual(handoff.decisions, []);
+    assert.match(await page.locator('#priorDecision').innerText(), /前轮参考.*确认该条款退出本版/);
+    assert.match(await download(page, '#requirements'), /待核对/);
+    await page.reload();
+    await page.locator('#bundleFile').setInputFiles({
+      name: 'continued.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(handoff)),
+    });
+    await page.locator('#priorDecision').waitFor();
+    assert.match(await download(page, '#report'), /前轮参考.*确认该条款退出本版/);
     await page.locator('#setup > summary').click();
     await page.locator('#demo').click();
     assert.equal(await page.locator('#list button').count(), 3);

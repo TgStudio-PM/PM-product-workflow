@@ -75,4 +75,10 @@ test('从改名前后两个提交读文档，与脏工作树隔离，评审结�
   assert.equal(call('report', 'review.json', '--delivery-version', 'release-2').status, 2);
   const afterExport = JSON.parse(await fs.readFile(path.join(dir, 'review.json'), 'utf8'));
   assert.equal(afterExport.afterLabel, saved.afterLabel);
+  saved.before += '\n\n# [R2] 已转移的打印\n打开打印';
+  await fs.writeFile(path.join(dir, 'review.json'), JSON.stringify(saved));
+  const warning = call('report', 'review.json', '--format', 'csv');
+  assert.equal(warning.status, 0);
+  assert.match(warning.stderr, /1 项编号条款移除待处理/);
+  assert.doesNotMatch(warning.stdout, /R2|移除待处理/);
 });
